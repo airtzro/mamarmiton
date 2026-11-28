@@ -20,6 +20,7 @@ export const EVENT_LABELS = {
   shopping_add: "Ajouter aux courses",
   shopping_open: "Ouvrir les courses",
   shopping_copy_or_print: "Copier/imprimer les courses",
+  shopping_aisle_change: "Changer le rayon d'un article",
   tag_filter: "Filtrer par étiquette",
   tag_add: "Ajouter une étiquette",
   share_create: "Partager",

@@ -8,9 +8,9 @@ const KIND_LABELS = { desktop: "Ordinateur", web: "Navigateur / téléphone", ot
 
 export async function renderUsage(main, ctx) {
   loading(main);
-  let data;
+  let data, moves;
   try {
-    data = await adminApi.usage(days);
+    [data, moves] = await Promise.all([adminApi.usage(days), adminApi.aisleMoves(days)]);
   } catch (e) {
     failed(main, e, () => renderUsage(main, ctx));
     return;
@@ -35,7 +35,7 @@ export async function renderUsage(main, ctx) {
   const unused = data.events.filter((e) => !e.total).length;
 
   main.replaceChildren(
-    pageHead("Utilisation", `Du ${shortDate(data.start)} au ${shortDate(data.end)}. Compteurs anonymes : ni compte, ni recette, ni texte.`, select),
+    pageHead("Utilisation", `Du ${shortDate(data.start)} au ${shortDate(data.end)}. Données anonymes : ni compte, ni recette, ni recherche.`, select),
     h("p", { class: "muted", text: unused
       ? `${unused} fonction${unused > 1 ? "s" : ""} sur ${data.events.length} jamais utilisée${unused > 1 ? "s" : ""} sur la période (en haut du tableau).`
       : "Toutes les fonctions ont servi sur la période." }),
@@ -45,5 +45,23 @@ export async function renderUsage(main, ctx) {
       h("tbody", { class: "usage-active" },
         h("tr", {}, h("th", { scope: "rowgroup", colspan: data.weeks.length + 3, text: "Appareils actifs (appareils × jours)" })),
         activeRows))),
-    h("p", { class: "hint", text: "Chaque appareil envoie ses compteurs au plus toutes les 5 minutes ; un appareil hors ligne les envoie plus tard." }));
+    h("p", { class: "hint", text: "Chaque appareil envoie ses compteurs au plus toutes les 5 minutes ; un appareil hors ligne les envoie plus tard." }),
+    aisleMovesCard(moves));
+}
+
+/** The ingredient words people moved to another aisle (no account, no recipe): the keyword lists to fix. */
+function aisleMovesCard(data) {
+  const intro = h("p", { class: "muted", text: data.total
+    ? `${data.total} déplacement${data.total > 1 ? "s" : ""} sur la période. Un mot souvent déplacé vers le même rayon est à ajouter aux listes de shopping.js.`
+    : "Personne n'a changé le rayon d'un article sur la période." });
+  if (!data.moves.length) return h("section", { class: "stack" }, h("h2", { class: "serif", text: "Rayons corrigés" }), intro);
+  return h("section", { class: "stack" }, h("h2", { class: "serif", text: "Rayons corrigés" }), intro,
+    h("div", { class: "card table-wrap" }, h("table", { class: "data-table" },
+      h("caption", { class: "sr-only", text: "Ingrédients déplacés vers un autre rayon, les plus fréquents en premier" }),
+      h("thead", {}, h("tr", {}, h("th", { scope: "col", text: "Ingrédient" }), h("th", { scope: "col", text: "Rayon automatique" }),
+        h("th", { scope: "col", text: "Déplacé vers" }), h("th", { scope: "col", class: "num", text: "Fois" }),
+        h("th", { scope: "col", text: "Dernière fois" }))),
+      h("tbody", {}, data.moves.map((m) => h("tr", {},
+        h("th", { scope: "row", text: m.word }), h("td", { text: m.from }), h("td", { class: "strong", text: m.to }),
+        h("td", { class: "num strong", text: String(m.count) }), h("td", { text: shortDate(m.last) })))))));
 }

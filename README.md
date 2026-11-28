@@ -12,7 +12,7 @@ Each person has their own account and recipe book and can share books or single 
 - **Recipe book**: cards with photos, live search by name or ingredient (accents and capitals don't matter), filters, favourites, tags, notes.
 - **Servings calculator**: rescales every quantity (`1/2 sachet`, `2,5 kg`, `2-3 oeufs`, `une pincée`…) without changing the saved recipe.
 - **Kitchen mode**: one big step at a time, with the ingredients named in each step highlighted, timers, and the screen kept awake. "Terminer" counts how many times you have cooked a recipe.
-- **Shopping list** ("Courses"): merges the ingredients of several recipes.
+- **Shopping list** ("Courses"): merges the ingredients of several recipes, sorted by aisle. Drag an item (or tap its handle) to put it in another aisle; that choice is remembered. The list is kept on the server, so it is the same on every device, and still works offline.
 - **Import**: photo of a cookbook page or a handwritten card, PDF, Word / LibreOffice document, web page or pasted text. You always check the result before it is saved.
 - **Accounts and sharing**: invite-only accounts, three share levels (read only, read + variants, edit), and the author's name follows every variant.
 - **Offline**: the recipe book is cached in the browser. Changes made without a connection are sent later, and conflicts are shown to you.

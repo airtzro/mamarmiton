@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 
 from mamarmiton.models import Recipe
 from mamarmiton.redact import redact
-from mamarmiton_server import __version__, admin, db, images, importer, portable, security, tiers, usage
+from mamarmiton_server import __version__, admin, db, images, importer, portable, security, shopping, tiers, usage
 from mamarmiton_server.config import Settings
 
 log = logging.getLogger(__name__)
@@ -210,6 +210,13 @@ class RecipeWrite(BaseModel):
 class UsageBatch(BaseModel):
     client: str = Field(default="", max_length=64)  # "desktop/4.1.0": only "desktop" or "web" is kept
     days: dict = Field(default_factory=dict)        # {"2026-11-27": {"recipe_open": 3}}, validated by usage.clean_batch
+    # [{"day": "2026-11-27", "word": "tomate", "from": "Épicerie", "to": "Fruits et légumes"}]: shopping.clean_moves
+    aisle_moves: list = Field(default_factory=list)
+
+
+class ShoppingWrite(BaseModel):
+    list: dict                        # {recipes, checked, extras, aisles}, cleaned by shopping.clean_list
+    base_version: int = Field(ge=0)   # the version this device last saw (0: never synced)
 
 
 MAX_REPORT_MESSAGE = 4000
@@ -1137,11 +1144,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Anonymous daily counters. The account only proves the sender is a family member; it is
         not stored. Unknown events and malformed days are skipped, never an error."""
         if not usage_limiter.allow(user["id"]):
-            return {"accepted": 0}  # over the hourly share: dropped quietly, the client does not retry
+            return {"accepted": 0, "moves": 0}  # over the hourly share: dropped quietly, the client does not retry
         rows = usage.clean_batch(body.days)
+        moves = shopping.clean_moves(body.aisle_moves)
+        kind = usage.client_kind(body.client)
         if rows:
-            usage.record(conn, usage.client_kind(body.client), rows)
-        return {"accepted": len(rows)}
+            usage.record(conn, kind, rows)
+        if moves:
+            shopping.record_moves(conn, kind, moves)
+        return {"accepted": len(rows), "moves": len(moves)}
+
+    # ------------------------------------------------------------ shopping list
+    @app.get("/shopping")
+    def get_shopping(user: Session, conn: Conn) -> dict:
+        """My shopping list, the same on every device: ``{version, list}``."""
+        return shopping.load(conn, user["id"])
+
+    @app.put("/shopping")
+    def put_shopping(body: ShoppingWrite, user: Session, conn: Conn) -> dict:
+        """Replace my list. ``base_version`` must be the current version; otherwise 409 with the
+        current list, which the device merges with its own changes before sending again."""
+        data = shopping.clean_list(body.list)
+        with db.transaction(conn):
+            current = shopping.load(conn, user["id"])
+            if body.base_version != current["version"]:
+                raise HTTPException(409, {"message": "La liste de courses a changé sur un autre appareil.",
+                                          "current": current})
+            version = shopping.save(conn, user["id"], data, db.now())
+        return {"version": version, "list": data}
 
     # ------------------------------------------------------ import automatique
     importer.register(app, settings, Session)

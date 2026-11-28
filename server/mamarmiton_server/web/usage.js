@@ -1,24 +1,29 @@
-// Anonymous usage counters: how many times per day each feature was used. Nothing else.
-// Counted: an event name from EVENTS and the day. Never counted: recipe names or content, search words,
-// who you are. Kept in localStorage and sent with the sync (POST /usage), then cleared.
+// Anonymous usage counters: how many times per day each feature was used, plus the aisle corrections
+// of the shopping list (the ingredient word and the two aisles, to improve the automatic aisles).
+// Never sent: recipe names or content, search words, who you are. Kept in localStorage and sent with
+// the sync (POST /usage), then cleared. The switch in "Mon compte" stops both.
 // The same list exists in mamarmiton_server/usage.py (a test keeps them equal).
 
 export const EVENTS = [
   "recipe_open", "recipe_create", "recipe_edit", "recipe_delete", "recipe_hide", "delete_undo", "variant_create",
   "search", "favorite_toggle", "photo_add", "pdf_import", "url_import", "pdf_export",
-  "kitchen_open", "kitchen_finish", "timer_start", "shopping_add", "shopping_open", "shopping_copy_or_print",
+  "kitchen_open", "kitchen_finish", "timer_start", "shopping_add", "shopping_open", "shopping_copy_or_print", "shopping_aisle_change",
   "tag_filter", "tag_add", "share_create", "sync_conflict_shown", "update_banner_click",
   "backup_export", "backup_import", "install_help", "install_done",
 ];
 export const ACTIVE = "active";  // 1 per day: "the app was used today"
 export const EXPLANATION =
   "Pour savoir quelles fonctions servent vraiment, l'application compte combien de fois par jour chaque fonction est "
-  + "utilisée (par exemple « une recette ouverte », « une liste de courses copiée »). Ces nombres sont anonymes : "
-  + "ils ne contiennent ni le nom de vos recettes, ni vos recherches, ni votre nom, et ne sont pas associés à votre "
-  + "compte. Rien n'est envoyé à une société extérieure, seulement à votre serveur Mamarmiton.";
+  + "utilisée (par exemple « une recette ouverte », « une liste de courses copiée »). Quand vous rangez un article "
+  + "de la liste de courses dans un autre rayon, le nom de l'ingrédient et les deux rayons sont aussi envoyés, pour "
+  + "améliorer le classement automatique. Ces données sont anonymes : elles ne contiennent ni le nom de vos recettes, "
+  + "ni vos recherches, ni votre nom, et ne sont pas associées à votre compte. Rien n'est envoyé à une société "
+  + "extérieure, seulement à votre serveur Mamarmiton.";
 
 const KEY = "mamarmiton.usage";
 const OFF_KEY = "mamarmiton.usage.off";
+const MOVES_KEY = "mamarmiton.usage.moves";
+const MAX_MOVES = 500;   // kept while offline; the oldest go first
 const KEEP_DAYS = 90;
 const SEND_EVERY_MS = 5 * 60 * 1000;
 
@@ -48,12 +53,20 @@ export function createCounter({ storage, now = () => new Date() } = {}) {
     for (const day of Object.keys(days)) if (day < limit) delete days[day];
   };
   const isEnabled = () => { try { return storage.getItem(OFF_KEY) !== "1"; } catch { return true; } };
+  const readMoves = () => {
+    try {
+      const list = JSON.parse(storage.getItem(MOVES_KEY) || "[]");
+      return Array.isArray(list) ? list.filter((m) => m && typeof m === "object") : [];
+    } catch { return []; }
+  };
+  const saveMoves = (list) => { try { storage.setItem(MOVES_KEY, JSON.stringify(list)); } catch { /* private mode, full */ } };
 
   return {
     enabled: isEnabled,
     setEnabled(value) {
       try {
-        if (value) storage.removeItem(OFF_KEY); else { storage.setItem(OFF_KEY, "1"); storage.removeItem(KEY); }
+        if (value) storage.removeItem(OFF_KEY);
+        else { storage.setItem(OFF_KEY, "1"); storage.removeItem(KEY); storage.removeItem(MOVES_KEY); }
       } catch { /* ignore */ }
       if (!value) days = {};
     },
@@ -69,6 +82,25 @@ export function createCounter({ storage, now = () => new Date() } = {}) {
         save();
       } catch { /* never in the way */ }
     },
+    /** An ingredient moved to another aisle: `word` is its folded key, `from` its automatic aisle. */
+    move(word, from, to) {
+      try {
+        if (!isEnabled() || !word || from === to) return;
+        const list = readMoves();
+        list.push({ day: localDay(now()), word, from, to });
+        saveMoves(list.slice(-MAX_MOVES));
+      } catch { /* never in the way */ }
+    },
+    /** Take back the last move of `word` to `to` that is still waiting (the person pressed "Annuler"). */
+    unmove(word, to) {
+      try {
+        const list = readMoves();
+        for (let i = list.length - 1; i >= 0; i--) {
+          if (list[i].word === word && list[i].to === to) { list.splice(i, 1); saveMoves(list); return; }
+        }
+      } catch { /* never in the way */ }
+    },
+    pendingMoves: () => readMoves(),
     /** What is waiting to be sent (a 0 means "already sent"). */
     snapshot() {
       read();
@@ -91,17 +123,19 @@ export function createCounter({ storage, now = () => new Date() } = {}) {
       }
       save();
     },
-    /** send(days) must resolve on a 2xx. Silent on any failure; at most one try every 5 minutes. */
+    /** send(days, moves) must resolve on a 2xx. Silent on any failure; at most one try every 5 minutes. */
     async flush(send, { force = false } = {}) {
       try {
         if (!isEnabled()) return false;
         const t = now().getTime();
         if (!force && lastTry && t - lastTry < SEND_EVERY_MS) return false;
         const batch = this.snapshot();
-        if (!Object.keys(batch).length) return false;
+        const moves = readMoves();
+        if (!Object.keys(batch).length && !moves.length) return false;
         lastTry = t;
-        await send(batch);
+        await send(batch, moves);
         this.acknowledge(batch);
+        saveMoves(readMoves().slice(moves.length));   // moves made while sending stay for next time
         return true;
       } catch { return false; }
     },
@@ -123,3 +157,5 @@ export const hit = (event) => counter().hit(event);
 export const usageEnabled = () => counter().enabled();
 export const setUsageEnabled = (value) => counter().setEnabled(value);
 export const flushUsage = (send) => counter().flush(send);
+export const logAisleMove = (word, from, to) => counter().move(word, from, to);
+export const unlogAisleMove = (word, to) => counter().unmove(word, to);

@@ -160,9 +160,15 @@ const PRIORITY_WORDS = { pate: "Épicerie", gousse: "Fruits et légumes", piment
   poivron: "Fruits et légumes", abricot: "Fruits et légumes", gingembre: "Fruits et légumes",
   herbe: "Fruits et légumes", filet: "Boucherie / poisson", foie: "Boucherie / poisson" };
 
-/** Aisle of an ingredient name, from a small built-in French keyword list. */
-export function aisleOf(name) {
+/** Aisle of an ingredient name: the person's own choice (`overrides`, by foldName key) first,
+ * then a small built-in French keyword list. */
+export function aisleOf(name, overrides = null) {
   const key = foldName(name);
+  if (overrides && Object.hasOwn(overrides, key)) return overrides[key];
+  return autoAisle(key);
+}
+
+function autoAisle(key) {
   const padded = ` ${key} `;
   if (padded.includes(" surgele") || padded.includes(" congele")) return "Surgelés";
   for (const [phrase, aisle] of Object.entries(PHRASES)) {
@@ -180,6 +186,24 @@ export function aisleOf(name) {
     }
   }
   return OTHER;
+}
+
+/** Remember that `name` goes in `aisle`. Choosing the automatic aisle again forgets the choice. */
+export function setAisle(overrides, name, aisle) {
+  const key = foldName(name);
+  if (!key || !AISLES.includes(aisle)) return;
+  if (autoAisle(key) === aisle) delete overrides[key];
+  else overrides[key] = aisle;
+}
+
+/** The saved choices, keeping only known aisles (the storage may be old or damaged). */
+export function aislesFromDict(data) {
+  const out = {};
+  if (data === null || typeof data !== "object" || Array.isArray(data)) return out;
+  for (const [key, aisle] of Object.entries(data)) {
+    if (key && AISLES.includes(aisle)) out[key] = aisle;
+  }
+  return out;
 }
 
 // --------------------------------------------------------------- merging
@@ -204,8 +228,9 @@ const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  * [{key, name, quantity, aisle, recipes}]. recipe: {nom, pour, ingredients: [{nom, quantite}]}.
  * Same ingredient (ignoring accents, case, plural) in the same kind of unit is added up;
  * an ingredient without any quantity ("sel") appears once, unless a quantified line exists.
+ * `overrides` are the aisles the person chose ({foldName key: aisle}).
  */
-export function buildList(selection) {
+export function buildList(selection, overrides = null) {
   const merged = new Map();
   for (const { recipe, servings } of selection) {
     for (const ing of recipe.ingredients) {
@@ -240,18 +265,18 @@ export function buildList(selection) {
       quantity = (approx ? "≈ " : "") + formatAmount({ dim: amount.dim, value: total, unit: amount.unit });
       if (amount.dim === "count" && cmp(total, frac(2)) >= 0) name = pluralize(name);
     }
-    items.push({ key, name, quantity, aisle: aisleOf(entry.name), recipes: entry.recipes });
+    items.push({ key, name, quantity, aisle: aisleOf(entry.name, overrides), recipes: entry.recipes, source: entry.name });
   }
   items.sort((a, b) => (AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle)) || byText(fold(a.name), fold(b.name)) || byText(a.key, b.key));
   return items;
 }
 
-/** [[aisle, items]] in shop order, empty aisles left out. */
-export function groupByAisle(items) {
+/** [[aisle, items]] in shop order, empty aisles left out unless `all`. */
+export function groupByAisle(items, all = false) {
   const groups = [];
   for (const aisle of AISLES) {
     const found = items.filter((i) => i.aisle === aisle);
-    if (found.length) groups.push([aisle, found]);
+    if (found.length || all) groups.push([aisle, found]);
   }
   return groups;
 }
@@ -275,9 +300,10 @@ export function toText(items, checked = new Set(), extras = [], title = "Liste d
 // ------------------------------------------------------------------ state
 const clampServings = (n) => Math.max(1, Math.min(99, Math.trunc(n)));
 
-/** The current list: chosen recipes, ticked lines, hand-written lines. Plain data, JSON friendly. */
+/** The current list: chosen recipes, ticked lines, hand-written lines, and the aisles the person
+ * chose ({foldName key: aisle}, kept when the list is emptied). Plain data, JSON friendly. */
 export function newState() {
-  return { recipes: [], checked: new Set(), extras: [] };
+  return { recipes: [], checked: new Set(), extras: [], aisles: {} };
 }
 
 export const servingsOf = (state, id) => (state.recipes.find((e) => e.id === id) || {}).servings ?? null;
@@ -304,11 +330,19 @@ export function addExtra(state, text) {
   return true;
 }
 
-export function clearState(state) {
+export function clearState(state) {   // the aisle choices stay: they are preferences, not list items
   state.recipes = [];
   state.checked = new Set();
   state.extras = [];
 }
+
+/** Put the content of `other` into `state` (views keep a reference to `state`). */
+export function replaceState(state, other) {
+  Object.assign(state, { recipes: other.recipes, checked: other.checked, extras: other.extras, aisles: other.aisles });
+}
+
+export const isEmptyState = (state) =>
+  !state.recipes.length && !state.checked.size && !state.extras.length && !Object.keys(state.aisles).length;
 
 /** Forget recipes that no longer exist and ticks of lines that are gone. */
 export function prune(state, knownIds, validKeys) {
@@ -317,7 +351,8 @@ export function prune(state, knownIds, validKeys) {
 }
 
 export function stateToDict(state) {
-  return { version: 1, recipes: state.recipes, checked: [...state.checked].sort(), extras: state.extras };
+  return { version: 1, recipes: state.recipes, checked: [...state.checked].sort(), extras: state.extras,
+    aisles: state.aisles };
 }
 
 export function stateFromDict(data) {
@@ -336,5 +371,40 @@ export function stateFromDict(data) {
       state.extras.push({ text: String(extra.text).trim(), done: Boolean(extra.done) });
     }
   }
+  state.aisles = aislesFromDict(data.aisles);
   return state;
+}
+
+// ------------------------------------------------------------------ sync
+/** Three-way merge of keyed values: what this device changed since `base` wins over the server only
+ * where both changed the same key. Keys keep the device's order, then the server's new ones. */
+function merge3(base, local, server) {
+  const out = new Map();
+  const keys = new Set([...local.keys(), ...server.keys(), ...base.keys()]);
+  for (const key of keys) {
+    const b = base.get(key), l = local.get(key), s = server.get(key);
+    const value = l === b ? s : l;   // untouched here: take the server; changed here: keep mine
+    if (value !== undefined) out.set(key, value);
+  }
+  return out;
+}
+
+const recipesMap = (d) => new Map((d?.recipes || []).map((e) => [e.id, e.servings]));
+const checkedMap = (d) => new Map((d?.checked || []).map((k) => [k, true]));
+const extrasMap = (d) => new Map((d?.extras || []).map((e) => [e.text, Boolean(e.done)]));
+const aislesMap = (d) => new Map(Object.entries(d?.aisles || {}));
+
+/**
+ * The list after a conflict: `base` is the server list this device last saw, `local` its list now,
+ * `server` the list another device saved meanwhile (all three as from stateToDict). Changes made on
+ * both sides are kept; when both changed the same thing, this device wins.
+ */
+export function mergeShopping(base, local, server) {
+  return {
+    version: 1,
+    recipes: [...merge3(recipesMap(base), recipesMap(local), recipesMap(server))].map(([id, servings]) => ({ id, servings })),
+    checked: [...merge3(checkedMap(base), checkedMap(local), checkedMap(server)).keys()].sort(),
+    extras: [...merge3(extrasMap(base), extrasMap(local), extrasMap(server))].map(([text, done]) => ({ text, done })),
+    aisles: Object.fromEntries(merge3(aislesMap(base), aislesMap(local), aislesMap(server))),
+  };
 }

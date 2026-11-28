@@ -11,7 +11,7 @@ import { renderDetail } from "./detail.js";
 import { inCookMode, leaveCookMode } from "./kitchen.js";
 import { activeTimers } from "./timer-tray.js";
 import { WAITING_TEXT, watchForUpdates } from "./freshness.js";
-import { clearShopping, renderCourses } from "./courses.js";
+import { clearShopping, renderCourses, syncShopping } from "./courses.js";
 import { renderEditor } from "./editor.js";
 import { openAccountDialog, openReportDialog } from "./account.js";
 import { forgetImportStatus, importStatus, loadImportStatus, openImportDialog } from "./importer.js";
@@ -96,7 +96,7 @@ function showLogin(message = "") {
 }
 
 watchErrors();
-const sendUsage = () => void flushUsage((days) => api.sendUsage(days));  // silent; at most every 5 minutes
+const sendUsage = () => void flushUsage((days, moves) => api.sendUsage(days, moves));  // silent; at most every 5 minutes
 
 async function signOut() {
   const name = state.me && state.me.username;
@@ -129,6 +129,7 @@ async function start(user) {
   }
   lastSync = Date.now();
   sendUsage();
+  void syncShopping();   // the same list on every device (sends what this device changed offline)
   clearInterval(timer);
   timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 60000);
   if (!cached) route();
@@ -222,6 +223,7 @@ async function refresh() {
     const changed = await sync();
     afterChange(changed);
     sendUsage();
+    void syncShopping();
     checkImport();  // asked again only while the last try had no connection
   } catch { /* offline or session ended: the banner / login screen already say so */ }
 }
@@ -233,6 +235,10 @@ function afterChange(changed) {
   else if (view.kind === "detail" && changed.has(view.id) && !hasOpenDialog()) view.update();
 }
 window.addEventListener("mamarmiton:data", () => view && view.kind === "home" && view.update());
+// the shopping list changed on another device: redraw it, or the "in the list" state of a recipe
+window.addEventListener("mamarmiton:shopping", () => {
+  if (view && (view.kind === "courses" || (view.kind === "detail" && !hasOpenDialog()))) view.update();
+});
 window.addEventListener("mamarmiton:detail", () => view && view.kind === "detail" && view.update());
 window.addEventListener("focus", refresh);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });

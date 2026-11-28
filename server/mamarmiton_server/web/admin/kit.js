@@ -30,6 +30,7 @@ export const adminApi = {
   markAllReports: () => json(request("POST", `${A}/reports/read-all`)),
   deleteReport: (id) => request("DELETE", `${A}/reports/${Number(id)}`),
   usage: (days) => json(request("GET", `${A}/usage?days=${Number(days) || 56}`)),
+  aisleMoves: (days) => json(request("GET", `${A}/aisle-moves?days=${Number(days) || 56}`)),
   security: () => json(request("GET", `${A}/security`)),
   unblock: (ip, username) => request("POST", `${A}/security/unblock`, { json: { ip, username } }),
   backups: () => json(request("GET", `${A}/backups`)),

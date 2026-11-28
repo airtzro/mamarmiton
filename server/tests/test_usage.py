@@ -77,7 +77,7 @@ def test_usage_requires_auth(client):
 
 def test_usage_aggregates_and_stores_no_identity(client, settings, headers):
     body = {"client": "desktop/4.1.0", "days": {TODAY: {"recipe_open": 3, "search": 1, "active": 1}}}
-    assert client.post("/usage", json=body, headers=headers).json() == {"accepted": 3}
+    assert client.post("/usage", json=body, headers=headers).json() == {"accepted": 3, "moves": 0}
     other = register(client, settings, "papa")
     client.post("/usage", json=body, headers=other)
     client.post("/usage", json={"client": "web/1", "days": {TODAY: {"recipe_open": 2}}}, headers=headers)
@@ -212,5 +212,5 @@ def test_service_worker_precaches_new_modules():
 def test_usage_batches_are_limited_per_account(client, headers):
     body = {"client": "web/1", "days": {TODAY: {"recipe_open": 1}}}
     for _ in range(usage.MAX_BATCHES_PER_HOUR):
-        assert client.post("/usage", json=body, headers=headers).json() == {"accepted": 1}
-    assert client.post("/usage", json=body, headers=headers).json() == {"accepted": 0}
+        assert client.post("/usage", json=body, headers=headers).json() == {"accepted": 1, "moves": 0}
+    assert client.post("/usage", json=body, headers=headers).json() == {"accepted": 0, "moves": 0}

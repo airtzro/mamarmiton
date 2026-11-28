@@ -76,7 +76,7 @@ password they choose.
 | Comptes | every account with recipe/photo counts, devices, last activity and shares; rename, sign out one device or all, temporary password for someone who forgot theirs, grant/remove admin, delete an account |
 | Invitations | create a code with a ready-to-send message, see which codes were used and by whom, cancel a code |
 | Messages | the "Signaler un problème" reports with their log; mark read, delete |
-| Utilisation | the anonymous usage counters per week, least used first |
+| Utilisation | the anonymous usage counters per week, least used first, and "Rayons corrigés": the ingredient words people moved to another aisle (what the built-in aisle lists in `web/shopping.js` get wrong) |
 | Système | last nightly backup (USB copy, off-site), snapshots on the server, "back up now", restore drill, lifting a login lockout |
 
 Recipe and photo content is never shown, only counts. Resetting a password, deleting an account and granting
@@ -225,13 +225,27 @@ uv venv .venv && uv pip install --python .venv -e ".[dev]" && uv pip install --p
 MAMARMITON_SERVER_DATA=./data .venv/bin/python -m mamarmiton_server serve --port 8000
 ```
 
+## Shopping list
+
+`GET /shopping` returns `{version, list}` (version 0 and an empty list before the first save);
+`list` holds `recipes` (`{id, servings}`), `checked` (line keys), `extras` (`{text, done}`) and
+`aisles` (`{ingredient key: aisle}`, the aisles the person chose). `PUT /shopping` takes
+`{list, base_version}`; when `base_version` is not the current version (another device saved in
+between) it answers 409 with `detail.current`, and the device merges both lists
+(`mergeShopping` in `web/shopping.js`: three-way, this device wins where both changed the same
+thing) and sends again. Devices keep a copy and send their changes once back online. The list is
+deleted with the account. The aisle names are listed in `shopping.py` and `web/shopping.js`; a
+test keeps them equal.
+
 ## Usage counters and problem reports
 
 `POST /usage` takes anonymous daily counts (`usage_daily`: day, client kind, event, count; no user id,
 no recipe id, no text) so that after 8 weeks `python -m mamarmiton_server usage [--days 56]` shows
 which features are used (least used first). The allowed events are listed once per client
 (`mamarmiton_server/usage.py` and `web/usage.js`; a test keeps them equal);
-unknown ones are ignored. Clients have an opt-out switch. "Signaler un problème" posts to
+unknown ones are ignored. The same batch carries `aisle_moves` (`aisle_moves` table: day, client
+kind, ingredient word, automatic aisle, chosen aisle; no user id, no recipe): each time someone put
+a shopping-list item in another aisle. Clients have an opt-out switch, which stops both. "Signaler un problème" posts to
 `POST /reports` (tied to the account so you can reply), with a label: `category` is `bug`
 (the default, what older apps send), `idea` or `other`; `other` needs `category_other`, the
 sender's own word for it. The admin page filters by label and can change it. Read them with

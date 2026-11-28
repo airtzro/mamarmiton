@@ -249,6 +249,26 @@ def _m8_invite_tier(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE invites ADD COLUMN tier TEXT NOT NULL DEFAULT 'base'")
 
 
+def _m9_shopping_on_server(conn: sqlite3.Connection) -> None:
+    """The shopping list of each account (it used to live on one device only), and the anonymous
+    log of aisle corrections: which ingredient word was moved from which aisle to which, per day."""
+    conn.execute("""CREATE TABLE shopping_lists (
+    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    data       TEXT NOT NULL,
+    version    INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+)""")
+    conn.execute("""CREATE TABLE aisle_moves (
+    id          INTEGER PRIMARY KEY,
+    day         TEXT NOT NULL,
+    client_kind TEXT NOT NULL,
+    word        TEXT NOT NULL,
+    from_aisle  TEXT NOT NULL,
+    to_aisle    TEXT NOT NULL
+)""")
+    conn.execute("CREATE INDEX aisle_moves_day ON aisle_moves(day)")
+
+
 # Ordered, append-only: (version, function(conn)). Never edit or reorder a released migration.
 # A migration runs inside the transaction that also bumps ``user_version``: just execute SQL,
 # never commit. See "Schema migrations" in server/README.md.
@@ -261,6 +281,7 @@ MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (6, _m6_tiers_and_ai_credits),
     (7, _m7_cooks),
     (8, _m8_invite_tier),
+    (9, _m9_shopping_on_server),
 ]
 
 

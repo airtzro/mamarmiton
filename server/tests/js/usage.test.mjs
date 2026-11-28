@@ -96,3 +96,22 @@ test("install captures console.error once", () => {
   listeners.error({ message: "oops", filename: "a.js", lineno: 3 });
   assert.ok(recorded().some((l) => l.includes("error: oops (a.js:3)")));
 });
+
+test("aisle moves wait with the counters, go with the next flush, and follow the opt-out", async () => {
+  const storage = fakeStorage();
+  const clock = at("2026-11-28T10:00:00");
+  const c = createCounter({ storage, now: clock.now });
+  c.move("tomate", "Fruits et légumes", "Épicerie");
+  c.move("sel", "Épicerie", "Épicerie");   // not a move
+  c.move("sel", "Épicerie", "Autres");
+  c.unmove("sel", "Autres");               // "Annuler"
+  assert.deepEqual(c.pendingMoves(), [{ day: "2026-11-28", word: "tomate", from: "Fruits et légumes", to: "Épicerie" }]);
+  let sent = null;
+  assert.equal(await c.flush(async (days, moves) => { sent = moves; c.move("lait", "Crèmerie", "Épicerie"); }, { force: true }), true);
+  assert.deepEqual(sent.map((m) => m.word), ["tomate"]);
+  assert.deepEqual(c.pendingMoves().map((m) => m.word), ["lait"]);   // made while sending: kept
+  c.setEnabled(false);
+  assert.deepEqual(c.pendingMoves(), []);
+  c.move("pain", "Boulangerie", "Épicerie");
+  assert.deepEqual(c.pendingMoves(), []);
+});

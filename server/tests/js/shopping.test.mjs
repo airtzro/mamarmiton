@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { frac } from "../../mamarmiton_server/web/quantities.js";
 import {
-  AISLES, addExtra, addRecipe, aisleOf, buildList, clearState, formatAmount, groupByAisle, itemLabel, newState,
-  parseAmount, prune, removeRecipe, setChecked, stateFromDict, stateToDict, toText,
+  AISLES, addExtra, addRecipe, aisleOf, aislesFromDict, buildList, clearState, formatAmount, groupByAisle, itemLabel, newState,
+  mergeShopping, parseAmount, prune, removeRecipe, setAisle, setChecked, stateFromDict, stateToDict, toText,
 } from "../../mamarmiton_server/web/shopping.js";
 
 const recipe = (nom, pour, ...ings) => ({ nom, pour, ingredients: ings.map(([n, q]) => ({ nom: n, quantite: q })) });
@@ -161,4 +161,70 @@ test("counted things are rounded like the recipe page", () => {
   assert.deepEqual(one(recipe("A", 4, ["œufs", "3"]), 2), ["≈ 2 œufs"]);
   // 1 gousse for 4, made for 1: 1/4 is kept, no ≈
   assert.ok(!one(recipe("A", 4, ["ail", "1 gousse"]), 1)[0].startsWith("≈"));
+});
+
+test("aisle chosen by the person wins, for every spelling of the ingredient", () => {
+  const overrides = {};
+  setAisle(overrides, "Machin inconnu", "Épicerie");
+  assert.equal(aisleOf("machins inconnus", overrides), "Épicerie");
+  assert.equal(aisleOf("tomates", overrides), "Fruits et légumes");
+  const items = buildList([{ recipe: recipe("A", 1, ["machin inconnu", "2"], ["Machins inconnus", "100 g"]), servings: 1 }], overrides);
+  assert.deepEqual(items.map((i) => i.aisle), ["Épicerie", "Épicerie"]);
+});
+
+test("choosing the automatic aisle again forgets the choice; unknown aisles are refused", () => {
+  const overrides = {};
+  setAisle(overrides, "tomates", "Épicerie");
+  assert.deepEqual(overrides, { tomate: "Épicerie" });
+  setAisle(overrides, "tomate", "Fruits et légumes");
+  assert.deepEqual(overrides, {});
+  setAisle(overrides, "tomate", "Rayon inventé");
+  setAisle(overrides, "", "Épicerie");
+  assert.deepEqual(overrides, {});
+});
+
+test("saved aisles are checked when read back", () => {
+  assert.deepEqual(aislesFromDict({ tomate: "Épicerie", sel: "Nulle part", "": "Épicerie", x: 3 }), { tomate: "Épicerie" });
+  for (const bad of [null, [], "x", 3]) assert.deepEqual(aislesFromDict(bad), {});
+});
+
+test("all aisles can be listed, empty ones included", () => {
+  const items = buildList([{ recipe: recipe("A", 1, ["farine", "500 g"]), servings: 1 }]);
+  assert.deepEqual(groupByAisle(items, true).map(([g]) => g), AISLES);
+});
+
+test("aisle choices live in the list, survive emptying it and the round trip", () => {
+  const st = newState();
+  setAisle(st.aisles, "tomates", "Épicerie");
+  addExtra(st, "pile");
+  clearState(st);
+  assert.deepEqual(st.aisles, { tomate: "Épicerie" });
+  assert.deepEqual(stateFromDict(JSON.parse(JSON.stringify(stateToDict(st)))).aisles, { tomate: "Épicerie" });
+});
+
+test("merge keeps the changes of both devices", () => {
+  const base = { recipes: [{ id: "a", servings: 4 }, { id: "b", servings: 2 }], checked: ["x|mass"],
+    extras: [{ text: "pile", done: false }], aisles: { sel: "Autres" } };
+  const local = { recipes: [{ id: "a", servings: 6 }, { id: "c", servings: 1 }], checked: ["x|mass", "y|count"],
+    extras: [{ text: "pile", done: true }], aisles: { sel: "Autres", tomate: "Épicerie" } };   // b removed here
+  const server = { recipes: [{ id: "a", servings: 4 }, { id: "b", servings: 2 }, { id: "d", servings: 3 }], checked: [],
+    extras: [{ text: "pile", done: false }, { text: "café", done: false }], aisles: {} };   // x unticked, sel forgotten there
+  assert.deepEqual(mergeShopping(base, local, server), {
+    version: 1,
+    recipes: [{ id: "a", servings: 6 }, { id: "c", servings: 1 }, { id: "d", servings: 3 }],
+    checked: ["y|count"],
+    extras: [{ text: "pile", done: true }, { text: "café", done: false }],
+    aisles: { tomate: "Épicerie" },
+  });
+});
+
+test("merge: when both changed the same thing this device wins; no base = union", () => {
+  const base = { recipes: [{ id: "a", servings: 4 }] };
+  const out = mergeShopping(base, { recipes: [{ id: "a", servings: 6 }] }, { recipes: [{ id: "a", servings: 2 }] });
+  assert.deepEqual(out.recipes, [{ id: "a", servings: 6 }]);
+  const union = mergeShopping(null, { recipes: [{ id: "a", servings: 1 }], aisles: { sel: "Autres" } },
+    { recipes: [{ id: "b", servings: 2 }], extras: [{ text: "pile", done: false }] });
+  assert.deepEqual(union.recipes.map((r) => r.id), ["a", "b"]);
+  assert.deepEqual(union.aisles, { sel: "Autres" });
+  assert.deepEqual(union.extras, [{ text: "pile", done: false }]);
 });

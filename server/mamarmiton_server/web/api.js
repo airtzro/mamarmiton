@@ -96,7 +96,9 @@ export const api = {
   me: () => json(request("GET", "/me")),
   changePassword: (old_password, new_password) => request("POST", "/me/password", { json: { old_password, new_password } }),
   users: () => json(request("GET", "/users")),
-  sendUsage: (days) => request("POST", "/usage", { json: { client: CLIENT_HEADER, days } }),
+  sendUsage: (days, aisle_moves = []) => request("POST", "/usage", { json: { client: CLIENT_HEADER, days, aisle_moves } }),
+  getShopping: () => json(request("GET", "/shopping")),
+  putShopping: (list, base_version) => json(request("PUT", "/shopping", { json: { list, base_version } })),
   sendReport: (report) => json(request("POST", "/reports", { json: report })),
   createInvite: (note) => json(request("POST", "/invites", { json: { note } })),
 

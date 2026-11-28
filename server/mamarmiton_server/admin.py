@@ -23,7 +23,7 @@ from typing import Annotated, Any, Callable, Literal
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from mamarmiton_server import __version__, db, security, tiers, usage
+from mamarmiton_server import __version__, db, security, shopping, tiers, usage
 from mamarmiton_server.config import Settings
 
 PREFIX = "/admin/api"
@@ -475,6 +475,11 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
     @app.get(f"{PREFIX}/usage")
     def usage_summary(admin: Admin, conn: Conn, days: Annotated[int, Query(ge=7, le=364)] = 56) -> dict:
         return usage.weekly_summary(conn, days)
+
+    @app.get(f"{PREFIX}/aisle-moves")
+    def aisle_moves(admin: Admin, conn: Conn, days: Annotated[int, Query(ge=7, le=364)] = 56) -> dict:
+        """The ingredient words people moved to another aisle: what the built-in aisle lists get wrong."""
+        return shopping.moves_summary(conn, days)
 
     # ---------------------------------------------------------- security
     @app.get(f"{PREFIX}/security")

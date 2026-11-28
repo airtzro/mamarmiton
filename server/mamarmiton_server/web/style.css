@@ -413,6 +413,24 @@ body.kitchen-open { overflow: hidden; }
 .shop-text { display: flex; flex-direction: column; font-size: 1.1rem; }
 .shop-note { font-size: .85rem; font-weight: 400; }
 .shop-row.is-done .shop-label { text-decoration: line-through; color: var(--muted); }
+/* moving an item to another aisle: drag the grip, or tap it for the picker */
+.shop-grip { flex: none; touch-action: none; cursor: grab; color: var(--muted); }
+.shop-grip .icon { stroke-width: 3.5; }
+.is-sorting, .is-sorting * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.shop-row.is-dragging { opacity: .35; }
+.shop-ghost { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; padding: 0 12px; background: var(--surface);
+  border: 2px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); opacity: .95; }
+.aisle-section { transition: outline-color .1s; outline: 3px solid transparent; outline-offset: 2px; }
+.aisle-section.is-drop-target { outline-color: var(--accent); background: var(--accent-soft); }
+.aisle-tray { position: fixed; z-index: 65; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+  padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: var(--surface); border-top: 2px solid var(--border-strong); box-shadow: var(--shadow); }
+.aisle-tray[hidden] { display: none; }
+.aisle-chip { padding: 10px 14px; min-height: 44px; display: flex; align-items: center; border: 2px dashed var(--border-strong);
+  border-radius: 999px; font-weight: 700; background: var(--bg); }
+.aisle-chip.is-drop-target { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.aisle-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.aisle-picker .btn { justify-content: flex-start; }
 .stepper.small { display: inline-flex; align-items: center; gap: 6px; }
 
 /* -------------------------------------------------------------- editor */
@@ -620,6 +638,7 @@ main { padding-bottom: 72px; }
   .courses-recipe .stepper-value { flex: none; font-weight: 400; }
   .list-row { padding: 1mm 0; }
   .shop-row { break-inside: avoid; }
+  .shop-grip, .aisle-tray { display: none !important; }
   .shop-row label { min-height: 0; padding: 1.5mm 0; gap: 4mm; }
   .shop-row input[type="checkbox"] { width: 4.5mm; height: 4.5mm; }
   .shop-row.is-done .shop-label { text-decoration: none; }
