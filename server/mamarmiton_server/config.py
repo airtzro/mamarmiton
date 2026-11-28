@@ -22,6 +22,8 @@ class Settings:
     invite_days: int = field(default_factory=lambda: _int("MAMARMITON_INVITE_DAYS", 7))
     max_image_mb: int = field(default_factory=lambda: _int("MAMARMITON_MAX_IMAGE_MB", 15))
     max_images_per_recipe: int = field(default_factory=lambda: _int("MAMARMITON_MAX_IMAGES", 20))
+    # total photo bytes one account may store, so a single user cannot fill the NAS disk
+    max_storage_mb: int = field(default_factory=lambda: _int("MAMARMITON_MAX_STORAGE_MB", 2048))
     # failed logins allowed per (IP, username) and per IP within the window
     login_attempts: int = field(default_factory=lambda: _int("MAMARMITON_LOGIN_ATTEMPTS", 5))
     login_window_s: int = field(default_factory=lambda: _int("MAMARMITON_LOGIN_WINDOW_S", 900))

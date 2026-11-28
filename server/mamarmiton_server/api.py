@@ -47,6 +47,7 @@ MAX_ITEMS = 300
 MAX_NUMBER = 1_000_000  # minutes / servings
 MAX_JSON_BODY = 2 * 1024 * 1024  # a maximal recipe is well under 2 MB
 MAX_RECIPES_PER_USER = 5000
+MAX_IMPORT_PHOTOS = 1000  # decoded under the write lock; cap the work one import can impose
 INVITE_KEY = "invite:"  # limiter key for invite-code guesses (":" cannot be in a username)
 
 NO_VARIANT_MSG = "La personne qui vous a partagé cette recette ne permet pas d'en faire des variantes."
@@ -488,7 +489,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """(author_id, author_name, variant_of, variant_of_nom) for a recipe being created by ``user``.
 
         A variant keeps the author of its source; only someone allowed to make variants may create one.
-        A source deleted meanwhile still passes its credit on (its tombstone keeps it).
+        A source deleted meanwhile still passes its credit on (its tombstone keeps it): a grantee who had
+        copy rights may have made the variant offline, before the owner deleted the original. The shares are
+        gone once it is deleted, so this cannot be re-checked here -- see credit_of for the id-leak mitigation.
         """
         if variant_of is None:
             return user["id"], user["display_name"], None, ""
@@ -862,6 +865,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             count = conn.execute("SELECT COUNT(*) FROM images WHERE recipe_id = ?", (recipe_id,)).fetchone()[0]
             if count >= settings.max_images_per_recipe:
                 raise _error(409, f"Maximum {settings.max_images_per_recipe} photos par recette.")
+            used = conn.execute("SELECT COALESCE(SUM(i.size), 0) FROM images i JOIN recipes r ON r.id = i.recipe_id "
+                                "WHERE r.owner_id = ?", (user["id"],)).fetchone()[0]
+            if used + len(data) > settings.max_storage_mb * 1024 * 1024:
+                raise _error(413, f"Espace de stockage plein ({settings.max_storage_mb} Mo). Supprimez des photos.")
             tmp = folder / f".{filename}.tmp"
             tmp.write_bytes(data)
             tmp.replace(folder / filename)
@@ -960,8 +967,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         written: list[Path] = []
         try:
             with db.transaction(conn):
+                if len(items) > 2 * MAX_RECIPES_PER_USER:
+                    raise _error(413, "Cette sauvegarde contient trop de recettes.")
                 count = conn.execute("SELECT COUNT(*) FROM recipes WHERE owner_id = ? AND deleted = 0",
                                      (uid,)).fetchone()[0]
+                used = conn.execute("SELECT COALESCE(SUM(i.size), 0) FROM images i JOIN recipes r "
+                                    "ON r.id = i.recipe_id WHERE r.owner_id = ?", (uid,)).fetchone()[0]
+                quota = settings.max_storage_mb * 1024 * 1024
                 seen: set[str] = set()
                 for item in items:
                     try:
@@ -998,6 +1010,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         continue  # photos are found under the id the file gave the recipe
                     attached = 0
                     for name in parsed.images[:settings.max_images_per_recipe]:
+                        if photos + attached >= MAX_IMPORT_PHOTOS:
+                            break  # bound the decode work (and write-lock hold) one import can impose
                         raw = archive.photo(prefix, old_id, name)
                         if raw is None:
                             continue
@@ -1005,6 +1019,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             pic, ext, content_type = images.process(raw)
                         except images.BadImage:
                             continue
+                        if used + len(pic) > quota:
+                            break  # storage full: keep the recipe, drop the rest of its photos
                         image_id = secrets.token_hex(16)
                         filename = f"{image_id}.{ext}"
                         folder = settings.images_dir / new_id
@@ -1013,6 +1029,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         written.append(folder / filename)
                         conn.execute("INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?)",
                                      (image_id, new_id, filename, content_type, len(pic), attached, db.now()))
+                        used += len(pic)
                         attached += 1
                     photos += attached
         except BaseException:
@@ -1106,8 +1123,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def unshare_book(username: str, user: Session, conn: Conn) -> Response:
         other = user_by_name(conn, username)
         with db.transaction(conn):
-            conn.execute("DELETE FROM book_shares WHERE owner_id = ? AND grantee_id = ?", (user["id"], other["id"]))
-            bump(conn, "owner_id = ? AND deleted = 0", (user["id"],))  # their share info changed
+            removed = conn.execute("DELETE FROM book_shares WHERE owner_id = ? AND grantee_id = ?",
+                                   (user["id"], other["id"])).rowcount
+            if removed:  # nothing changed if no share existed: do not churn everyone's sync
+                bump(conn, "owner_id = ? AND deleted = 0", (user["id"],))  # their share info changed
         return Response(status_code=204)
 
     @app.delete("/shares/received/{username}", status_code=204)
@@ -1115,8 +1134,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Stop seeing someone's book (the grantee side of unshare)."""
         other = user_by_name(conn, username)
         with db.transaction(conn):
-            conn.execute("DELETE FROM book_shares WHERE owner_id = ? AND grantee_id = ?", (other["id"], user["id"]))
-            bump(conn, "owner_id = ? AND deleted = 0", (other["id"],))
+            # without the guard, anyone could bump any user's whole book on demand, over and over
+            removed = conn.execute("DELETE FROM book_shares WHERE owner_id = ? AND grantee_id = ?",
+                                   (other["id"], user["id"])).rowcount
+            if removed:
+                bump(conn, "owner_id = ? AND deleted = 0", (other["id"],))
         return Response(status_code=204)
 
     @app.put("/recipes/{recipe_id}/shares/{username}", status_code=204)
