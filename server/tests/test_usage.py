@@ -207,3 +207,10 @@ def test_service_worker_precaches_new_modules():
     for name in (ROOT / "server/mamarmiton_server/web").glob("*.js"):
         if name.name != "sw.js":
             assert f"/app/{name.name}" in sw, name.name
+
+
+def test_usage_batches_are_limited_per_account(client, headers):
+    body = {"client": "web/1", "days": {TODAY: {"recipe_open": 1}}}
+    for _ in range(usage.MAX_BATCHES_PER_HOUR):
+        assert client.post("/usage", json=body, headers=headers).json() == {"accepted": 1}
+    assert client.post("/usage", json=body, headers=headers).json() == {"accepted": 0}

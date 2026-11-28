@@ -379,3 +379,27 @@ def test_no_photo_or_favorite_on_a_deleted_recipe(client, settings):
     assert client.put(f"/recipes/{RID}/favorite", headers=maman).status_code == 404
     assert client.delete(f"/recipes/{RID}", headers=maman).status_code == 204  # still idempotent
     assert client.get(f"/recipes/{RID}", headers=maman).json()["deleted"] is True
+
+
+def test_unsharing_bumps_the_owners_recipes(client, settings):
+    maman = register(client, settings, "maman")
+    register(client, settings, "soeur")
+    put(client, maman)
+    client.put(f"/recipes/{RID}/shares/soeur", json={}, headers=maman)
+    seq = client.get("/recipes", headers=maman).json()["seq"]
+    client.delete(f"/recipes/{RID}/shares/soeur", headers=maman)
+    assert [r["id"] for r in client.get(f"/recipes?since={seq}", headers=maman).json()["recipes"]] == [RID]
+    client.put("/shares/book/soeur", json={}, headers=maman)
+    seq = client.get("/recipes", headers=maman).json()["seq"]
+    client.delete("/shares/book/soeur", headers=maman)
+    assert [r["id"] for r in client.get(f"/recipes?since={seq}", headers=maman).json()["recipes"]] == [RID]
+
+
+def test_leaving_a_book_bumps_the_owners_recipes(client, settings):
+    maman = register(client, settings, "maman")
+    soeur = register(client, settings, "soeur")
+    put(client, maman)
+    client.put("/shares/book/soeur", json={}, headers=maman)
+    seq = client.get("/recipes", headers=maman).json()["seq"]
+    client.delete("/shares/received/maman", headers=soeur)
+    assert [r["id"] for r in client.get(f"/recipes?since={seq}", headers=maman).json()["recipes"]] == [RID]

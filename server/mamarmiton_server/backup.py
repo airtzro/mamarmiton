@@ -377,7 +377,7 @@ def restore(snapshot: Path, target: Path, force: bool = False) -> Path | None:
         _verify_dir(root, rep, deep=True)
         if not rep.ok:
             raise BackupError("sauvegarde invalide, rien n'a été touché : " + "; ".join(rep.problems))
-        keep = {"backups"}
+        keep = {"backups", "models", "updates"}  # not in a snapshot: never move them aside
         old = [p for p in existing if p.name not in keep and not p.name.startswith("replaced-")]
         if old:
             aside = target / f"replaced-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}"

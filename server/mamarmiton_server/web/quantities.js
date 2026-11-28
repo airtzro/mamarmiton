@@ -183,6 +183,17 @@ function roundCount(value, rule) {
 }
 
 /**
+ * Round a counted amount the way scaleQuantity does ({n, d} `value`, its unit text, the ingredient name):
+ * {value, approx}, approx when the rounded value differs ("1,5 œuf" -> {2, true}). Other units are kept as they are.
+ */
+export function roundCounted(value, unitText, name = "") {
+  const rule = countRule(unitText, name);
+  if (!rule) return { value, approx: false };
+  const rounded = roundCount(value, rule);
+  return { value: rounded, approx: cmp(rounded, value) !== 0 };
+}
+
+/**
  * Scale the first number (or range) in `quantity` by `factor` (a {n, d} fraction), for display.
  * Metric amounts move to the unit that reads best ("0,9 kg" -> "900 g", even unscaled);
  * counted things are rounded to what you can actually use, given the ingredient `name`

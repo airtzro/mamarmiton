@@ -155,3 +155,10 @@ test("prune", () => {
   assert.deepEqual(s.recipes.map((e) => e.id), ["a"]);
   assert.deepEqual([...s.checked], ["x|mass"]);
 });
+
+test("counted things are rounded like the recipe page", () => {
+  // 3 eggs for 4, made for 2: 1,5 -> ≈ 2 œufs (an egg is whole)
+  assert.deepEqual(one(recipe("A", 4, ["œufs", "3"]), 2), ["≈ 2 œufs"]);
+  // 1 gousse for 4, made for 1: 1/4 is kept, no ≈
+  assert.ok(!one(recipe("A", 4, ["ail", "1 gousse"]), 1)[0].startsWith("≈"));
+});

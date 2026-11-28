@@ -42,6 +42,7 @@ _BLOCKED_V6 = [ipaddress.ip_network(n) for n in (
     "64:ff9b::/96", "64:ff9b:1::/48",  # NAT64 (embeds any IPv4 address)
     "2002::/16",                       # 6to4
     "2001::/32",                       # Teredo
+    "::/96",                           # IPv4-compatible (deprecated, embeds any IPv4 address)
 )]
 
 
@@ -151,8 +152,14 @@ def _get_once(url: str, accept: str, limit: int, deadline: float) -> tuple[int, 
 
 def fetch(url: str, accept: str, limit: int, deadline: float) -> tuple[bytes, str]:
     """GET ``url`` (following at most MAX_REDIRECTS redirects) -> (body, charset). ``deadline`` is monotonic."""
-    for _ in range(MAX_REDIRECTS + 1):
-        status, headers, data = _get_once(url, accept, limit, deadline)
+    for hop in range(MAX_REDIRECTS + 1):
+        try:
+            status, headers, data = _get_once(url, accept, limit, deadline)
+        except Refused as exc:
+            if hop == 0:
+                raise
+            # a site was already contacted: not a "Refused" (that one gives the daily import back)
+            raise WebImportError(str(exc)) from None
         if status in REDIRECTS:
             location = headers.get("location", "")
             if not location:

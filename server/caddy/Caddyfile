@@ -9,7 +9,12 @@
 	request_body @import {
 		max_size 32MB
 	}
-	@not_import not path /import/recipe
+	# A backup upload takes up to MAMARMITON_BACKUP_MAX_MB (300) + 1 MB; raise 301MB here if you raise that.
+	@backup path /import/backup
+	request_body @backup {
+		max_size 301MB
+	}
+	@not_import not path /import/recipe /import/backup
 	request_body @not_import {
 		max_size 20MB
 	}

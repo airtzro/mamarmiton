@@ -121,7 +121,8 @@ class LoginLimiter:
                 for key in list(self._fails):
                     self._recent(key, now)
             self._fails[(ip, username)].append(now)
-            self._fails[(ip, "")].append(now)
+            if username:  # (ip, "") is the per-IP count itself: count it once
+                self._fails[(ip, "")].append(now)
 
     def succeeded(self, ip: str, username: str) -> None:
         with self._lock:
@@ -129,7 +130,8 @@ class LoginLimiter:
 
     def blocked(self) -> list[dict]:
         """Who is currently locked out: ``[{"ip", "username", "failures", "retry_after"}]``.
-        ``username`` is "" for a whole-address block; "pw:<name>" keys are password-change tries."""
+        ``username`` is "" for a whole-address block; "pw:<name>" keys are password-change tries,
+        "invite:" is invite-code guessing."""
         now = time.monotonic()
         out = []
         with self._lock:

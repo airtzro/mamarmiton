@@ -202,3 +202,13 @@ def test_upload_size_limit(client, settings):
     client = TestClient(create_app(settings))
     big = client.post("/import/backup", files={"file": ("r.json", b" " * (2 * 1024 * 1024))}, headers=a)
     assert big.status_code == 413
+
+
+def test_someone_elses_id_twice_in_a_file_is_added_once(client, settings):
+    other = register(client, settings, "papa")
+    put(client, other, RID)
+    a = register(client, settings, "maman")
+    item = {**recipe("Tarte"), "id": RID}
+    r = import_file(client, a, "r.json", json.dumps([item, item]).encode())
+    assert r.status_code == 200, r.text
+    assert len(book(client, a)) == 1

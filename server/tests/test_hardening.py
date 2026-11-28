@@ -110,3 +110,19 @@ def test_share_authz_matrix(client, settings):
     assert client.get(f"/recipes/{RID}/images/{img}", headers=b).status_code == 404
     # B cannot hijack A's id by creating it
     assert put(client, b).status_code == 404
+
+
+def test_per_ip_failures_counted_once():
+    lim = security.LoginLimiter(5, 60)
+    lim.failed("1.1.1.1", "")
+    assert len(lim._fails[("1.1.1.1", "")]) == 1
+
+
+def test_invite_guessing_has_its_own_limit(client, settings):
+    register(client, settings, "maman")
+    guess = {"invite": "WRONG-CODE", "username": "eve", "password": PASSWORD}
+    for _ in range(3):  # login_attempts=3 in the test settings
+        assert client.post("/auth/register", json=guess).status_code == 403
+    assert client.post("/auth/register", json=guess).status_code == 429
+    # three guesses do not use up the looser per-IP login limit
+    assert client.post("/auth/login", json={"username": "maman", "password": PASSWORD}).status_code == 200

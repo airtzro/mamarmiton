@@ -224,3 +224,24 @@ def test_public_addresses(ip):
                                 "nonsense"])
 def test_non_public_addresses(ip):
     assert not safeweb.is_public(ip)
+
+
+def test_ipv4_compatible_v6_addresses_are_not_public():
+    assert not safeweb.is_public("::7f00:1")   # ::127.0.0.1
+    assert not safeweb.is_public("::a00:1")    # ::10.0.0.1
+
+
+def test_refusal_after_a_redirect_is_not_a_refund(monkeypatch):
+    calls = []
+
+    def fake_get_once(url, accept, limit, deadline):
+        calls.append(url)
+        if len(calls) == 1:
+            return 302, {"location": "http://10.0.0.1/"}, b""
+        raise safeweb.Refused(safeweb.NOT_ALLOWED)
+
+    monkeypatch.setattr(safeweb, "_get_once", fake_get_once)
+    with pytest.raises(safeweb.WebImportError) as info:
+        safeweb.fetch("https://example.org/", "text/html", 1000, 1e18)
+    assert not isinstance(info.value, safeweb.Refused)
+    assert len(calls) == 2

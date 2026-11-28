@@ -47,6 +47,7 @@ MAX_ITEMS = 300
 MAX_NUMBER = 1_000_000  # minutes / servings
 MAX_JSON_BODY = 2 * 1024 * 1024  # a maximal recipe is well under 2 MB
 MAX_RECIPES_PER_USER = 5000
+INVITE_KEY = "invite:"  # limiter key for invite-code guesses (":" cannot be in a username)
 
 NO_VARIANT_MSG = "La personne qui vous a partagé cette recette ne permet pas d'en faire des variantes."
 
@@ -333,6 +334,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.web_build = build
     app.state.settings = settings
     app.state.limiter = limiter
+    usage_limiter = usage.BatchLimiter()
+    app.state.usage_limiter = usage_limiter
     app.add_middleware(BodyLimitMiddleware, settings=settings)
     app.add_middleware(MinVersionMiddleware, settings=settings)
     app.add_middleware(SecurityHeadersMiddleware)
@@ -570,8 +573,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/auth/register", status_code=201)
     def register(body: Registration, request: Request, conn: Conn) -> dict:
         ip = client_ip(request)
-        # invite guessing counts as failed logins too
-        wait = limiter.retry_after(ip, "")
+        # invite guessing has its own key, and counts toward the per-IP login limit too
+        wait = limiter.retry_after(ip, INVITE_KEY)
         if wait:
             raise HTTPException(429, "Trop d'essais. Réessayez plus tard.", headers={"Retry-After": str(wait)})
         username = security.normalize_username(body.username)
@@ -586,7 +589,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             invite = conn.execute("SELECT * FROM invites WHERE code_hash = ? AND used_by IS NULL AND expires_at > ?",
                                   (code_hash, db.now())).fetchone()
             if invite is None:
-                limiter.failed(ip, "")
+                limiter.failed(ip, INVITE_KEY)
                 raise _error(403, "Code d'invitation invalide ou expiré.")
             if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
                 raise _error(409, "Ce nom d'utilisateur est déjà pris.")
@@ -963,6 +966,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     if new_id in seen or (row and row["owner_id"] == uid and not row["deleted"]):
                         skipped += 1  # already there (or twice in the file): never duplicate
                         continue
+                    seen.add(new_id)  # the id the file gave it, even if it gets a new one below
                     if row and row["owner_id"] == uid:  # one I deleted: it comes back, keeping its credit
                         version = row["version"] + 1
                         credit = (row["author_id"], row["author_name"], row["variant_of"], row["variant_of_nom"])
@@ -1090,14 +1094,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete("/shares/book/{username}", status_code=204)
     def unshare_book(username: str, user: Session, conn: Conn) -> Response:
         other = user_by_name(conn, username)
-        conn.execute("DELETE FROM book_shares WHERE owner_id = ? AND grantee_id = ?", (user["id"], other["id"]))
+        with db.transaction(conn):
+            conn.execute("DELETE FROM book_shares WHERE owner_id = ? AND grantee_id = ?", (user["id"], other["id"]))
+            bump(conn, "owner_id = ? AND deleted = 0", (user["id"],))  # their share info changed
         return Response(status_code=204)
 
     @app.delete("/shares/received/{username}", status_code=204)
     def leave_book(username: str, user: Session, conn: Conn) -> Response:
         """Stop seeing someone's book (the grantee side of unshare)."""
         other = user_by_name(conn, username)
-        conn.execute("DELETE FROM book_shares WHERE owner_id = ? AND grantee_id = ?", (other["id"], user["id"]))
+        with db.transaction(conn):
+            conn.execute("DELETE FROM book_shares WHERE owner_id = ? AND grantee_id = ?", (other["id"], user["id"]))
+            bump(conn, "owner_id = ? AND deleted = 0", (other["id"],))
         return Response(status_code=204)
 
     @app.put("/recipes/{recipe_id}/shares/{username}", status_code=204)
@@ -1113,15 +1121,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.delete("/recipes/{recipe_id}/shares/{username}", status_code=204)
     def unshare_recipe(recipe_id: str, username: str, user: Session, conn: Conn) -> Response:
-        load_recipe(conn, user["id"], recipe_id, need=("owner",))
-        other = user_by_name(conn, username)
-        conn.execute("DELETE FROM recipe_shares WHERE recipe_id = ? AND grantee_id = ?", (recipe_id, other["id"]))
+        with db.transaction(conn):
+            load_recipe(conn, user["id"], recipe_id, need=("owner",))
+            other = user_by_name(conn, username)
+            conn.execute("DELETE FROM recipe_shares WHERE recipe_id = ? AND grantee_id = ?", (recipe_id, other["id"]))
+            bump(conn, "id = ?", (recipe_id,))
         return Response(status_code=204)
 
     @app.post("/usage")
     def post_usage(body: UsageBatch, user: Session, conn: Conn) -> dict:
         """Anonymous daily counters. The account only proves the sender is a family member; it is
         not stored. Unknown events and malformed days are skipped, never an error."""
+        if not usage_limiter.allow(user["id"]):
+            return {"accepted": 0}  # over the hourly share: dropped quietly, the client does not retry
         rows = usage.clean_batch(body.days)
         if rows:
             usage.record(conn, usage.client_kind(body.client), rows)

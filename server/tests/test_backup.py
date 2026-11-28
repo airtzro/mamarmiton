@@ -184,7 +184,11 @@ def test_restore_force_keeps_old_data_aside(populated, tmp_path):
     (target / backup.DB_NAME).write_text("old")
     (target / "backups").mkdir()
     (target / "backups" / "keep.txt").write_text("k")
+    for kept in ("models", "updates"):  # not in the snapshot: left where they are
+        (target / kept).mkdir()
+        (target / kept / "keep.txt").write_text("k")
     assert main(["restore", str(archive), "--into", str(target), "--force"]) == 0
+    assert (target / "models" / "keep.txt").exists() and (target / "updates" / "keep.txt").exists()
     aside = next(target.glob("replaced-*"))
     assert (aside / backup.DB_NAME).read_text() == "old"
     assert (target / "backups" / "keep.txt").exists()

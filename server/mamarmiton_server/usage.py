@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
+import time
+from collections import deque
 from datetime import date, timedelta
 
 EVENTS = (
@@ -29,7 +32,31 @@ MAX_AGE_DAYS = 100       # older days are ignored
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # one batch per device every few minutes at most
-MAX_BATCHES_PER_HOUR = 30
+MAX_BATCHES_PER_HOUR = 30  # per account
+
+
+class BatchLimiter:
+    """How many usage batches each account sent in the last hour (in memory, like the login limiter)."""
+
+    def __init__(self, per_hour: int = MAX_BATCHES_PER_HOUR, window_s: float = 3600):
+        self.per_hour = per_hour
+        self.window_s = window_s
+        self._sent: dict[int, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, user_id: int) -> bool:
+        """Count one batch for ``user_id``; False once the account is over its hourly share."""
+        now = time.monotonic()
+        with self._lock:
+            if len(self._sent) > 5000:  # drop accounts with nothing recent
+                self._sent = {k: q for k, q in self._sent.items() if q and now - q[-1] <= self.window_s}
+            q = self._sent.setdefault(user_id, deque())
+            while q and now - q[0] > self.window_s:
+                q.popleft()
+            if len(q) >= self.per_hour:
+                return False
+            q.append(now)
+            return True
 
 
 def client_kind(client: str) -> str:

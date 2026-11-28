@@ -1,7 +1,7 @@
 // First ported from the old desktop app's shopping.py: merge the ingredients of several recipes into one
 // list grouped by aisle (units normalised, French formatting), plus the list state.
 // Pure logic: the storage lives in courses.js.
-import { NUMBER_RE, formatNumber, frac, parseNumber, splitAmountUnit } from "./quantities.js";
+import { NUMBER_RE, formatNumber, frac, parseNumber, roundCounted, splitAmountUnit } from "./quantities.js";
 import { fold } from "./search.js";
 
 export const AISLES = ["Fruits et légumes", "Crèmerie", "Boucherie / poisson", "Épicerie", "Boulangerie", "Surgelés",
@@ -233,8 +233,12 @@ export function buildList(selection) {
     if (amount === null) {
       if (quantified.has(entry.keyName)) continue;  // "sel" next to "1 pincée de sel"
     } else {
-      quantity = formatAmount({ dim: amount.dim, value: entry.total, unit: amount.unit });
-      if (amount.dim === "count" && cmp(entry.total, frac(2)) >= 0) name = pluralize(name);
+      let total = entry.total, approx = false;
+      if (amount.dim === "count" || amount.dim === "unit") {  // same rounding as the recipe page (≈ 2 œufs)
+        ({ value: total, approx } = roundCounted(total, amount.unit, entry.name));
+      }
+      quantity = (approx ? "≈ " : "") + formatAmount({ dim: amount.dim, value: total, unit: amount.unit });
+      if (amount.dim === "count" && cmp(total, frac(2)) >= 0) name = pluralize(name);
     }
     items.push({ key, name, quantity, aisle: aisleOf(entry.name), recipes: entry.recipes });
   }

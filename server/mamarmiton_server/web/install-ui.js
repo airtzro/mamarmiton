@@ -66,8 +66,12 @@ export function installCard() {
       h("button", { class: "btn btn-ghost", type: "button", text: "Plus tard", onClick: () => { dismissInstall(); hide(); } })));
   function hide() { card.hidden = true; }
   card.hidden = !shouldOfferInstall(window);
-  window.addEventListener("mamarmiton:installed", hide, { once: true });
+  shownCard = card;
   return card;
 }
+
+// one listener for the whole page (the list is drawn again and again): hide whichever card is shown
+let shownCard = null;
+window.addEventListener("mamarmiton:installed", () => { if (shownCard) shownCard.hidden = true; });
 
 export { isInstalled };
