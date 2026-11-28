@@ -6,6 +6,7 @@ import { h, icon } from "./dom.js";
 import { frac, scaleQuantity, servingsText } from "./quantities.js";
 import { timerButtons } from "./timer-tray.js";
 import { countsAsCooked } from "./cooks.js";
+import { ingredientTerms, splitByIngredients } from "./ingmatch.js";
 
 let current = null;   // {close()} of the overlay on screen
 
@@ -31,6 +32,10 @@ export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } =
   const opener = document.activeElement;
   const appRoot = document.getElementById("root");
   const openedAt = Date.now();
+  const ingTerms = ingredientTerms(recipe.ingredients);
+  // Step text with each ingredient it mentions coloured and underlined.
+  const withIngredients = (str) => splitByIngredients(str, ingTerms)
+    .map((p) => (p.ing ? h("span", { class: "k-ing", text: p.text }) : document.createTextNode(p.text)));
 
   // ---- screen wake lock (re-acquired when the tab comes back, the browser drops it when hidden)
   let wakeLock = null;
@@ -92,13 +97,13 @@ export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } =
     }
     const step = steps[index];
     counter.textContent = `Étape ${index + 1} / ${n}`;
-    text.textContent = step;
+    text.replaceChildren(...withIngredients(step));
     text.className = `k-text ${stepSizeClass(step)}`;
     prev.disabled = index === 0;
     nextLabel.textContent = index === n - 1 ? "Terminer" : "Suivant";
     [...progress.children].forEach((seg, i) => { seg.className = i < index ? "is-done" : i === index ? "is-current" : ""; });
     upNext.replaceChildren(...(index < n - 1
-      ? [h("span", { class: "k-next-label", text: "Ensuite" }), h("span", { text: steps[index + 1] })] : []));
+      ? [h("span", { class: "k-next-label", text: "Ensuite" }), h("span", {}, withIngredients(steps[index + 1]))] : []));
     const buttons = timerButtons(index, step, "k-timer-buttons");
     if (buttons) timersBox.append(buttons);
     stage.scrollTop = 0;

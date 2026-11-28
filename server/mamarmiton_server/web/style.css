@@ -364,6 +364,7 @@ body.kitchen-open { overflow: hidden; }
 .k-large { font-size: clamp(2rem, 8vw, 3.6rem); }
 .k-medium { font-size: clamp(1.7rem, 6.5vw, 2.9rem); }
 .k-small { font-size: clamp(1.4rem, 5.2vw, 2.4rem); }
+.k-ing { color: var(--accent); text-decoration: underline; text-decoration-thickness: .08em; text-underline-offset: .14em; }
 .k-timer-buttons { margin: 0; }
 .k-timer-buttons .timer-btn { min-height: 64px; font-size: 1.4rem; padding: 8px 22px; }
 .k-panel { width: min(21rem, 45%); overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
