@@ -34,6 +34,7 @@ BACKUP_STALE_HOURS = 30             # the nightly job runs every 24 h
 DRILL_STALE_DAYS = 92               # the product plan asks for one drill per quarter
 LOW_DISK_RATIO = 0.10
 MIN_SECONDS_BETWEEN_SNAPSHOTS = 60
+WATCHER_STALE_MINUTES = 3           # ops/update-watch.sh runs every minute
 
 
 class PasswordConfirm(BaseModel):
@@ -60,6 +61,10 @@ class ReportCategory(BaseModel):
 
 class ReadFlag(BaseModel):
     read: bool = True
+
+
+class InstallUpdate(PasswordConfirm):
+    target: str = Field(pattern=r"^[0-9a-f]{40}$")  # the commit the admin saw in the list
 
 
 class Unblock(BaseModel):
@@ -137,6 +142,24 @@ def backup_status(settings: Settings, now: datetime | None = None) -> dict:
         "nightly": last_run,  # None until ops/backup-cron.sh writes it
         "drill": drill,
         "drill_due": drill_at is None or now - drill_at > timedelta(days=DRILL_STALE_DAYS),
+    }
+
+
+def update_status(settings: Settings, now: datetime | None = None) -> dict:
+    """What ops/update-watch.sh last wrote, whether it still runs, and a request waiting for it."""
+    from mamarmiton_server import updater
+
+    now = now or datetime.now(timezone.utc)
+    folder = settings.data_dir / updater.UPDATES
+    beat = _read_json(folder / updater.HEARTBEAT)
+    seen = _parse(beat.get("seen_at")) if beat else None
+    status = _read_json(folder / updater.STATUS) or {}
+    return {
+        **status,
+        "state": status.get("state") or "idle",
+        "watcher_seen_at": seen.isoformat(timespec="seconds") if seen else None,
+        "watcher_alive": seen is not None and now - seen < timedelta(minutes=WATCHER_STALE_MINUTES),
+        "pending": _read_json(folder / updater.REQUEST),
     }
 
 
@@ -484,6 +507,43 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
             raise _error(500, f"La sauvegarde a échoué : {exc}") from exc
         return {"name": archive.name, "size": _file_size(archive), "counts": manifest["counts"],
                 "missing_photos": len(missing)}
+
+    # ----------------------------------------------------------- updates
+    def ask_watcher(action: str, **extra) -> dict:
+        from mamarmiton_server import updater
+
+        status = update_status(settings)
+        if not status["watcher_alive"]:
+            raise _error(503, "Le programme de mise à jour ne tourne pas sur le NAS (voir ops/README.md, « Mise à jour depuis /admin »).")
+        if status["state"] == "installing":
+            raise _error(409, "Une mise à jour est déjà en cours.")
+        if status["pending"] and status["pending"].get("action") == "install":
+            raise _error(409, "Une mise à jour est déjà demandée.")
+        try:
+            updater.write_json(settings.data_dir / updater.UPDATES / updater.REQUEST,
+                               {"action": action, "requested_at": db.now(), **extra})
+        except OSError as exc:
+            raise _error(500, f"Impossible d'écrire la demande : {exc}") from exc
+        return update_status(settings)
+
+    @app.get(f"{PREFIX}/update")
+    def update_info(admin: Admin) -> dict:
+        return update_status(settings)
+
+    @app.post(f"{PREFIX}/update/check", status_code=202)
+    def update_check(admin: Admin) -> dict:
+        """Ask the NAS to look at GitHub now (it does it on its own every few hours)."""
+        return ask_watcher("check")
+
+    @app.post(f"{PREFIX}/update/install", status_code=202)
+    def update_install(body: InstallUpdate, request: Request, admin: Admin) -> dict:
+        """Install the version the admin saw. Only a fast-forward to a commit the NAS already listed."""
+        confirm_password(request, admin, body.admin_password)
+        status = update_status(settings)
+        latest = (status.get("latest") or {}).get("sha")
+        if not status.get("behind") or body.target != latest:
+            raise _error(409, "Cette version n'est plus la dernière : vérifiez à nouveau.")
+        return ask_watcher("install", target=body.target, by=admin["username"])
 
     @app.post(f"{PREFIX}/backups/drill")
     def restore_drill(admin: Admin, name: Annotated[str | None, Query(max_length=80)] = None) -> dict:

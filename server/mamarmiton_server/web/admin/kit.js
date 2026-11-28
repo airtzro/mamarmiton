@@ -35,6 +35,9 @@ export const adminApi = {
   backups: () => json(request("GET", `${A}/backups`)),
   backupNow: () => json(request("POST", `${A}/backups`)),
   drill: () => json(request("POST", `${A}/backups/drill`)),
+  update: () => json(request("GET", `${A}/update`)),
+  updateCheck: () => json(request("POST", `${A}/update/check`)),
+  updateInstall: (admin_password, target) => json(request("POST", `${A}/update/install`, { json: { admin_password, target } })),
 };
 
 export function pill(text, tone = "muted") {

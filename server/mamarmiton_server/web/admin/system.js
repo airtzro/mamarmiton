@@ -2,13 +2,15 @@ import { h } from "../dom.js";
 import { openDialog, toast } from "../ui.js";
 import { adminApi, action, facts, failed, loading, pageHead, panel, pill } from "./kit.js";
 import { ago, bytes, dateTime, duration } from "./format.js";
+import { updatePanel } from "./update-panel.js";
 
 export async function renderSystem(main, ctx) {
   loading(main);
   let backups;
   let security;
+  let update;
   try {
-    [backups, security] = await Promise.all([adminApi.backups(), adminApi.security()]);
+    [backups, security, update] = await Promise.all([adminApi.backups(), adminApi.security(), adminApi.update()]);
   } catch (e) {
     failed(main, e, () => renderSystem(main, ctx));
     return;
@@ -51,7 +53,8 @@ export async function renderSystem(main, ctx) {
     : h("p", { class: "all-good", text: "Personne n'est bloqué." });
 
   main.replaceChildren(
-    pageHead("Système", "Sauvegardes, tests de restauration et sécurité des connexions."),
+    pageHead("Système", "Mise à jour, sauvegardes, tests de restauration et sécurité des connexions."),
+    updatePanel(update, () => ctx.stale()),
     h("div", { class: "grid-2" },
       panel("Sauvegarde de nuit", nightlyFacts,
         h("p", { class: "hint", text: "Faite chaque nuit par ops/backup-cron.sh sur le NAS : copie vérifiée sur le disque USB." })),
