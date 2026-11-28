@@ -1,7 +1,7 @@
 """Anonymous usage counters and problem reports (storage rules).
 
 ``usage_daily`` holds one number per (day, client kind, event): no user id, no recipe id, no text.
-The list of events is the same on the three clients (``mamarmiton/usage.py`` and ``web/usage.js``);
+The list of events is the same here and in ``web/usage.js``;
 ``tests/test_usage.py`` fails when they drift apart.
 """
 
