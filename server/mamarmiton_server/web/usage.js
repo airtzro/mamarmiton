@@ -8,7 +8,7 @@ export const EVENTS = [
   "search", "favorite_toggle", "photo_add", "pdf_import", "url_import", "pdf_export",
   "kitchen_open", "kitchen_finish", "timer_start", "shopping_add", "shopping_open", "shopping_copy_or_print",
   "tag_filter", "tag_add", "share_create", "sync_conflict_shown", "update_banner_click",
-  "backup_export", "backup_import",
+  "backup_export", "backup_import", "install_help", "install_done",
 ];
 export const ACTIVE = "active";  // 1 per day: "the app was used today"
 export const EXPLANATION =

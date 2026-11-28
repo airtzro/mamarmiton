@@ -7,6 +7,7 @@ import { BACKUP_ACCEPT, OFFLINE_MESSAGE, backupFileName, importSummary } from ".
 import { buildReport } from "./diagnostics.js";
 import { TEXT_SIZES, applyTextSize, textSize } from "./textsize.js";
 import { setShowCooks, showCooks } from "./cooks.js";
+import { isInstalled, openInstallDialog } from "./install-ui.js";
 
 function field(label, input) {
   const id = `a-${Math.random().toString(36).slice(2, 8)}`;
@@ -168,6 +169,8 @@ export function openAccountDialog({ onSignOut }) {
           h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: passwordForm }, icon("key", 20), "Changer mon mot de passe"),
           state.me.is_admin ? h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: inviteForm }, icon("plus", 20), "Créer une invitation") : null,
           h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: reportForm }, icon("pencil", 20), "Signaler un problème"),
+          isInstalled() ? null : h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: () => { close(); openInstallDialog(); } },
+            icon("phone", 20), "Installer l'application"),
           sizes, cooksPref, backupSection(), privacy, signOut);
       }
 

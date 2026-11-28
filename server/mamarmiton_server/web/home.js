@@ -6,6 +6,7 @@ import { fold } from "./search.js";
 import { toast } from "./ui.js";
 import { hit } from "./usage.js";
 import { openShareDialog } from "./share.js";
+import { installCard } from "./install-ui.js";
 import { ALL, MINE, bookOptions, inBook, loadBook, saveBook, validBook } from "./books.js";
 
 const CATEGORIES = [
@@ -161,6 +162,7 @@ export function renderHome(main, { onNew, onImport, canImport }) {
   clear(main).append(
     h("div", { class: "container has-book-switch" },
       h("header", { class: "page-head" }, title, shareBtn),
+      installCard(),
       h("div", { class: "search-box" }, icon("search", 22),
         h("label", { class: "sr-only", for: "q", text: "Rechercher" }), searchInput),
       h("div", { class: "filters" }, chips, tagRow),

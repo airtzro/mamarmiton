@@ -230,6 +230,14 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
 .fav-btn.is-on, .has-photo .fav-btn.is-on { color: var(--star); }
 .has-photo .fav-btn.is-on { color: #B07800; }
 .fav-btn:focus-visible { outline: 3px solid var(--focus); }
+.install-card { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 18px; border-left: 6px solid var(--accent); }
+.install-card[hidden] { display: none; }
+.install-card img { flex: none; border-radius: 10px; }
+.install-card .grow { flex: 1 1 14rem; }
+.install-card p { margin: 0; }
+.install-title { font-weight: 700; font-size: 1.1rem; }
+.install-actions { gap: 8px; }
+.install-steps { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 10px; font-size: 1.1rem; line-height: 1.45; }
 .empty { text-align: center; padding: 48px 8px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .empty:empty { display: none; }
 

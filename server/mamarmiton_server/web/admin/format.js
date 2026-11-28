@@ -27,6 +27,8 @@ export const EVENT_LABELS = {
   update_banner_click: "Clic « mise à jour »",
   backup_export: "Exporter une sauvegarde",
   backup_import: "Importer une sauvegarde",
+  install_help: "Aide « installer l'application »",
+  install_done: "Application installée",
 };
 
 export const eventLabel = (event) => EVENT_LABELS[event] || event;
