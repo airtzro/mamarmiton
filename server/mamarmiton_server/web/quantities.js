@@ -1,5 +1,6 @@
-// Port of mamarmiton/quantities.py (servings scaling). Same rules, same
-// results: "1/2 sachet" x 2 -> "1 sachet", "200 g" x 1.5 -> "300 g".
+// Servings scaling, first ported from mamarmiton/quantities.py: "1/2 sachet" x 2 -> "1 sachet",
+// "200 g" x 1.5 -> "300 g". The web version now goes further (the desktop is abandoned):
+// metric amounts switch to the unit that reads best, and eggs / pinches / counted things round sensibly.
 // Python's \b only knows ASCII word edges in JS, so it is spelled out with
 // Unicode-aware lookaheads (accented units such as "boîte" must still match).
 
@@ -115,34 +116,128 @@ export function formatNumber(value, decimal = false) {
   return fixed(value, 1).replace(".", ",");
 }
 
-/** Scale the first number (or range) in `quantity` by `factor` (a {n, d} fraction). */
-export function scaleQuantity(quantity, factor) {
-  if (!quantity || (factor.n === factor.d)) return quantity;
+// ------------------------------------------------ metric units
+// Each unit: the words that spell it, its kind, its size in the base unit (g or ml),
+// and the range (in that unit) where it reads naturally: 0,9 kg reads better as 900 g.
+const METRIC_UNITS = [
+  { name: "kg", words: "kg|kgs|kilos?|kilogrammes?", dim: "mass", size: frac(1000), min: 1, max: Infinity },
+  { name: "g", words: "g|gr|grs|grammes?", dim: "mass", size: frac(1), min: 1, max: 1000 },
+  { name: "mg", words: "mg|milligrammes?", dim: "mass", size: frac(1, 1000), min: 0, max: 1000 },
+  { name: "l", words: "l|litres?", dim: "vol", size: frac(1000), min: 1, max: Infinity },
+  { name: "dl", words: "dl|décilitres?", dim: "vol", size: frac(100), min: 1, max: 10 },
+  { name: "cl", words: "cl|centilitres?", dim: "vol", size: frac(10), min: 1, max: 100 },
+  { name: "ml", words: "ml|millilitres?", dim: "vol", size: frac(1), min: 0, max: 1000 },
+].map((u) => ({ ...u, re: new RegExp(String.raw`^(\s*)(?:${u.words})${WB}\.?`, "iu") }));
+const UNIT_BY_NAME = Object.fromEntries(METRIC_UNITS.map((u) => [u.name, u]));
+
+/** The metric unit `rest` starts with ("g de farine" -> g), or null. */
+function metricUnitAt(rest) {
+  for (const unit of METRIC_UNITS) {
+    const m = unit.re.exec(rest);
+    if (m) return { unit, length: m[0].length, space: m[1] };
+  }
+  return null;
+}
+
+/** Best unit for `base` (grams or millilitres): keep the written unit when it reads well. */
+function bestUnit(base, written) {
+  const inWritten = toFloat(base) / toFloat(written.size);
+  if (inWritten >= written.min && inWritten < written.max) return written;
+  const x = toFloat(base);
+  if (written.dim === "mass") return UNIT_BY_NAME[x >= 1000 ? "kg" : x >= 1 ? "g" : "mg"];
+  if (x >= 1000) return UNIT_BY_NAME.l;
+  // French recipes speak in cl; keep ml when the recipe already does (or for a few drops)
+  return UNIT_BY_NAME[written.name === "ml" || x < 10 ? "ml" : "cl"];
+}
+
+// ------------------------------------------------ things you cannot cut
+// Nobody uses half an egg or half a pinch: these round to whole ones (at least 1).
+const WHOLE_UNITS = new Set(["pincee", "pincees", "feuille", "feuilles", "brin", "brins", "zeste", "zestes"]);
+// Counted things (no unit, or "gousse", "sachet"…): quarters below 1, halves above.
+const COUNT_UNITS = new Set(["gousse", "sachet", "tranche", "morceau", "boite", "pot", "brique", "paquet", "tablette",
+  "carre", "filet", "botte", "poignee", "piece"]);
+const foldText = (s) => String(s || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase().replaceAll("œ", "oe");
+const EGG_RE = /(?:^|[^a-z])oeufs?(?![a-z])|^(?:jaunes?|blancs?)$/;
+
+/** How a counted quantity may be rounded: "whole", "count" or null (any fraction is fine). */
+function countRule(unitText, name) {
+  const word = foldText(unitText).trim().split(/[\s.,;]+/)[0] || "";
+  if (!word) return EGG_RE.test(foldText(name).trim()) ? "whole" : "count";
+  if (WHOLE_UNITS.has(word)) return "whole";
+  const singular = word.endsWith("x") ? word.slice(0, -1) : word.replace(/s$/, "");
+  return COUNT_UNITS.has(singular) ? "count" : null;
+}
+
+function roundTo(x, step) {  // nearest multiple of `step` (a fraction), halves up
+  const steps = Math.floor(toFloat(x) / toFloat(step) + 0.5);
+  return mul(frac(steps), step);
+}
+
+function roundCount(value, rule) {
+  if (rule === "whole") {
+    const r = roundTo(value, frac(1));
+    return r.n === 0 ? frac(1) : r;
+  }
+  const r = roundTo(value, cmp(value, frac(1)) < 0 ? frac(1, 4) : frac(1, 2));
+  return r.n === 0 ? frac(1, 4) : r;
+}
+
+/**
+ * Scale the first number (or range) in `quantity` by `factor` (a {n, d} fraction), for display.
+ * Metric amounts move to the unit that reads best ("0,9 kg" -> "900 g", even unscaled);
+ * counted things are rounded to what you can actually use, given the ingredient `name`
+ * ("1" œuf x 1/2 -> "1", marked "≈" when it differs from the exact amount).
+ */
+export function scaleQuantity(quantity, factor, name = "") {
+  if (!quantity) return quantity;
   factor = limitDenominator(factor, 1000);
   const text = normalize(quantity);
 
   const match = NUMBER_RE.exec(text);
   if (match === null) {
+    if (factor.n === factor.d) return quantity;
     const word = FIRST_WORD_RE.exec(text);
     if (word && Object.hasOwn(NUMBER_WORDS, word[1].toLowerCase())) {
-      const scaled = formatNumber(mul(frac(NUMBER_WORDS[word[1].toLowerCase()]), factor));
       const start = word[0].length - word[1].length;
-      return text.slice(0, start) + scaled + text.slice(word[0].length);
+      const rest = text.slice(word[0].length);
+      const exact = mul(frac(NUMBER_WORDS[word[1].toLowerCase()]), factor);
+      const rule = countRule(rest, name);
+      const value = rule ? roundCount(exact, rule) : exact;
+      const approx = cmp(value, exact) !== 0 ? "≈ " : "";
+      return text.slice(0, start) + approx + formatNumber(value) + rest;
     }
     return quantity;
   }
   const first = parseNumber(match.groups.num);
   if (first === null) return quantity;
-  const decimal = METRIC_RE.test(text.slice(match.index + match[0].length)) || /[.,]/.test(match[0]);
-  let replacement = formatNumber(mul(first, factor), decimal);
-  if (match.groups.num2) {
-    const second = parseNumber(match.groups.num2);
-    if (second !== null) {
-      const sep = match[0].includes("-") ? "-" : " à ";
-      replacement += sep + formatNumber(mul(second, factor), decimal);
-    }
+  const second = match.groups.num2 ? parseNumber(match.groups.num2) : null;
+  const before = text.slice(0, match.index);
+  const rest = text.slice(match.index + match[0].length);
+  const sep = match[0].includes("-") ? "-" : " à ";
+
+  const metric = metricUnitAt(rest);
+  if (metric) {
+    const written = metric.unit;
+    const bases = [first, second].filter(Boolean).map((v) => mul(mul(v, factor), written.size));
+    const unit = bestUnit(bases[bases.length - 1], written);
+    if (unit === written && factor.n === factor.d) return quantity;
+    const numbers = bases.map((b) => formatNumber(frac(b.n * unit.size.d, b.d * unit.size.n), true));
+    const unitText = unit === written ? rest.slice(metric.space.length, metric.length) : unit.name;
+    return before + numbers.join(sep) + (metric.space || " ") + unitText + rest.slice(metric.length);
   }
-  return text.slice(0, match.index) + replacement + text.slice(match.index + match[0].length);
+
+  if (factor.n === factor.d) return quantity;
+  const decimal = METRIC_RE.test(rest) || /[.,]/.test(match[0]);
+  const rule = second === null ? countRule(rest, name) : null;
+  const exact = mul(first, factor);
+  if (rule) {
+    const value = roundCount(exact, rule);
+    const approx = cmp(value, exact) !== 0 ? "≈ " : "";
+    return before + approx + formatNumber(value) + rest;
+  }
+  let replacement = formatNumber(exact, decimal);
+  if (second !== null) replacement += sep + formatNumber(mul(second, factor), decimal);
+  return before + replacement + rest;
 }
 
 // Units offered in the editor (any other text is accepted too)

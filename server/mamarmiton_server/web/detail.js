@@ -226,7 +226,7 @@ export function renderDetail(main, id, { onEdit, onGone, onChange }) {
     const ingList = recipe.ingredients.length
       ? h("ul", { class: "ingredients" }, recipe.ingredients.map((ing, i) => {
         const box = h("input", { type: "checkbox", checked: checked.has(i), onChange: (e) => { if (e.target.checked) checked.add(i); else checked.delete(i); row.classList.toggle("is-done", e.target.checked); } });
-        const qty = scaleQuantity(ing.quantite, factor);
+        const qty = scaleQuantity(ing.quantite, factor, ing.nom);
         const row = h("li", { class: checked.has(i) ? "is-done" : "" },
           h("label", {}, box, qty ? h("span", { class: "qty", text: qty }) : null, h("span", { class: "ing-name", text: ing.nom })));
         return row;

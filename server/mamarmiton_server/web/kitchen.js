@@ -64,7 +64,7 @@ export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } =
 
   const ingList = recipe.ingredients.length
     ? h("ul", { class: "k-ing-list" }, recipe.ingredients.map((ing) => {
-      const qty = scaleQuantity(ing.quantite, factor);
+      const qty = scaleQuantity(ing.quantite, factor, ing.nom);
       return h("li", {}, qty ? h("strong", { text: `${qty} ` }) : null, ing.nom);
     }))
     : h("p", { class: "muted", text: "Aucun ingrédient." });
