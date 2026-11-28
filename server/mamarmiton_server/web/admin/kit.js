@@ -18,7 +18,7 @@ export const adminApi = {
   deleteUser: (name, admin_password, confirm_username) =>
     json(request("POST", `${A}/users/${u(name)}/delete`, { json: { admin_password, confirm_username } })),
   invites: () => json(request("GET", `${A}/invites`)),
-  createInvite: (note) => json(request("POST", "/invites", { json: { note } })),
+  createInvite: (note, tier = "base") => json(request("POST", "/invites", { json: { note, tier } })),
   revokeInvite: (id) => request("DELETE", `${A}/invites/${u(id)}`),
   cleanupInvites: () => json(request("POST", `${A}/invites/cleanup`)),
   reports: (status, category = "all") => json(request("GET",

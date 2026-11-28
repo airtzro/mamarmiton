@@ -43,9 +43,16 @@ export function ingredientTerms(ingredients) {
   return [...terms].sort((a, b) => b.length - a.length);
 }
 
+// Every word of a name may take a plural s/x on its own, so the ingredient "pomme de terre"
+// matches "pommes de terre" in full instead of only its head word "pomme".
+function wordPattern(word) {
+  const stem = word.length > 3 ? word.replace(/[sx]$/, "") : word;
+  return escape(stem) + (word.length > 3 ? "(?:s|x)?" : "");
+}
+
 function termPattern(term) {
-  const stem = term.length > 3 ? term.replace(/[sx]$/, "") : term;
-  return stem.split(/(\s+|')/).map((p) => (/^\s+$/.test(p) ? "\\s+" : escape(p))).join("") + "(?:s|x)?";
+  return term.split(/(\s+|')/).filter((p) => p !== "")
+    .map((p) => (/^\s+$/.test(p) ? "\\s+" : p === "'" ? "'" : wordPattern(p))).join("");
 }
 
 /** Splits `text` into [{text, ing}] pieces; `ing` is true on an ingredient mention. */

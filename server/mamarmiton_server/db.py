@@ -243,6 +243,12 @@ def _m7_cooks(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX cooks_user ON cooks(user_id, recipe_id)")
 
 
+def _m8_invite_tier(conn: sqlite3.Connection) -> None:
+    """The tier (``base`` / ``plus``) an invite gives the account created with it. Codes made
+    before this keep the old behaviour: they create a ``base`` account."""
+    conn.execute("ALTER TABLE invites ADD COLUMN tier TEXT NOT NULL DEFAULT 'base'")
+
+
 # Ordered, append-only: (version, function(conn)). Never edit or reorder a released migration.
 # A migration runs inside the transaction that also bumps ``user_version``: just execute SQL,
 # never commit. See "Schema migrations" in server/README.md.
@@ -254,6 +260,7 @@ MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (5, _m5_credit_and_copy_rights),
     (6, _m6_tiers_and_ai_credits),
     (7, _m7_cooks),
+    (8, _m8_invite_tier),
 ]
 
 

@@ -25,6 +25,12 @@ test("main word of a longer name, containers and articles", () => {
   assert.deepEqual(marked("Cuire les pommes de terre.", ["pommes de terre (grosses)"]), ["pommes de terre"]);
 });
 
+test("plural inside a longer name matches the whole name, not just its head", () => {
+  assert.deepEqual(marked("Éplucher les pommes de terre.", ["pomme de terre"]), ["pommes de terre"]);
+  assert.deepEqual(marked("Éplucher la pomme de terre.", ["pommes de terre"]), ["pomme de terre"]);
+  assert.deepEqual(marked("Râper les noix de coco.", ["noix de coco"]), ["noix de coco"]);
+});
+
 test("whole words only", () => {
   assert.deepEqual(marked("Saler le plat.", ["sel"]), []);
   assert.deepEqual(marked("Ajouter le sucre glace.", ["sucre"]), ["sucre"]);

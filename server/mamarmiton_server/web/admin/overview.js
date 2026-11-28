@@ -11,11 +11,12 @@ function tile(label, value, sub, onClick) {
     : h("div", { class: "tile card" }, ...body);
 }
 
-export async function newInvite(note = "") {
-  const invite = await adminApi.createInvite(note);
+export async function newInvite(note = "", tier = "base") {
+  const invite = await adminApi.createInvite(note, tier);
+  const plan = invite.tier === "plus" ? "formule Plus" : "formule Base";
   showSecret({
     title: "Nouvelle invitation",
-    intro: invite.note ? `Invitation « ${invite.note} » :` : "Code d'invitation :",
+    intro: invite.note ? `Invitation « ${invite.note} » (${plan}) :` : `Code d'invitation (${plan}) :`,
     secret: invite.code,
     message: inviteMessage(invite.code, location.origin, invite.expires_at),
   });

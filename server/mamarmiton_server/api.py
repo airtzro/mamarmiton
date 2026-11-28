@@ -196,6 +196,7 @@ class PasswordChange(BaseModel):
 
 class InviteRequest(BaseModel):
     note: str = Field(default="", max_length=100)
+    tier: Literal["base", "plus"] = tiers.DEFAULT_TIER  # the account created with this code starts on it
 
 
 class RecipeWrite(BaseModel):
@@ -594,9 +595,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
                 raise _error(409, "Ce nom d'utilisateur est déjà pris.")
             user_id = conn.execute(
-                "INSERT INTO users (username, display_name, password_hash, is_admin, created_at) "
-                "VALUES (?, ?, ?, 0, ?)",
-                (username, body.display_name.strip() or username, password_hash, db.now())).lastrowid
+                "INSERT INTO users (username, display_name, password_hash, is_admin, created_at, tier) "
+                "VALUES (?, ?, ?, 0, ?, ?)",
+                (username, body.display_name.strip() or username, password_hash, db.now(),
+                 invite["tier"] if invite["tier"] in tiers.TIERS else tiers.DEFAULT_TIER)).lastrowid
             conn.execute("UPDATE invites SET used_by = ? WHERE code_hash = ?", (user_id, code_hash))
             token = _open_session(conn, user_id, body.device)
         return {"token": token, "user": {"username": username, "display_name": body.display_name.strip() or username,
@@ -665,10 +667,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def create_invite(body: InviteRequest, admin: Admin, conn: Conn) -> dict:
         code = security.new_invite_code()
         expires = datetime.now(timezone.utc) + timedelta(days=settings.invite_days)
-        conn.execute("INSERT INTO invites (code_hash, created_by, note, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+        conn.execute("INSERT INTO invites (code_hash, created_by, note, created_at, expires_at, tier) "
+                     "VALUES (?, ?, ?, ?, ?, ?)",
                      (security.sha256(code), admin["id"], body.note.strip(), db.now(),
-                      expires.isoformat(timespec="microseconds")))
-        return {"code": code, "expires_at": expires.isoformat(timespec="seconds"), "note": body.note.strip()}
+                      expires.isoformat(timespec="microseconds"), body.tier))
+        return {"code": code, "expires_at": expires.isoformat(timespec="seconds"), "note": body.note.strip(),
+                "tier": body.tier}
 
     # ------------------------------------------------------------- recipes
     @app.get("/recipes")

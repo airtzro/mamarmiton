@@ -385,14 +385,15 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
     def invites(admin: Admin, conn: Conn) -> list[dict]:
         now = db.now()
         rows = conn.execute("""
-            SELECT i.code_hash, i.note, i.created_at, i.expires_at, c.username AS created_by,
+            SELECT i.code_hash, i.note, i.tier, i.created_at, i.expires_at, c.username AS created_by,
                    u.username AS used_by, u.display_name AS used_by_name
             FROM invites i LEFT JOIN users c ON c.id = i.created_by LEFT JOIN users u ON u.id = i.used_by
             ORDER BY i.created_at DESC""").fetchall()
         out = []
         for r in rows:
             status = "used" if r["used_by"] else ("expired" if r["expires_at"] <= now else "open")
-            out.append({"id": invite_id(r["code_hash"]), "note": r["note"], "created_at": r["created_at"],
+            out.append({"id": invite_id(r["code_hash"]), "note": r["note"], "tier": r["tier"],
+                        "created_at": r["created_at"],
                         "expires_at": r["expires_at"], "created_by": r["created_by"], "status": status,
                         "used_by": r["used_by"], "used_by_name": r["used_by_name"]})
         return out

@@ -17,16 +17,20 @@ export async function renderInvites(main, ctx) {
   const reload = () => renderInvites(main, ctx);
 
   const note = h("input", { type: "text", maxlength: 100, placeholder: "ex. pour tante Marie" });
+  const tier = h("select", {},
+    h("option", { value: "base", text: "Base : sans IA" }),
+    h("option", { value: "plus", text: "Plus : 30 imports IA par mois" }));
   const create = h("button", { class: "btn btn-primary", type: "submit", text: "Créer le code" });
   const form = h("form", { class: "card pad invite-form" },
     h("div", { class: "grow" }, field("Pour qui ? (note pour vous, facultatif)", note,
       "La personne crée elle-même son nom d'utilisateur et son mot de passe avec ce code.")),
+    h("div", {}, field("Formule du compte", tier)),
     create);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     busy(create, async () => {
       try {
-        await newInvite(note.value.trim());
+        await newInvite(note.value.trim(), tier.value);
         note.value = "";
         reload();
       } catch (e) { toast(e.message, "error"); }
@@ -42,6 +46,7 @@ export async function renderInvites(main, ctx) {
     else detail = `le ${dateTime(i.expires_at)}`;
     return h("tr", {},
       h("th", { scope: "row", text: i.note || "—" }),
+      h("td", { "data-label": "Formule" }, i.tier === "plus" ? pill("Plus", "accent") : pill("Base", "muted")),
       h("td", { "data-label": "État" }, pill(status.label, status.tone), " ", h("span", { class: "hint", text: detail })),
       h("td", { "data-label": "Créée", title: dateTime(i.created_at), text: ago(i.created_at) }),
       h("td", { class: "cell-actions" }, i.status === "open"
@@ -62,7 +67,7 @@ export async function renderInvites(main, ctx) {
     form,
     invites.length
       ? h("div", { class: "card table-wrap" }, h("table", { class: "data-table responsive" },
-        h("thead", {}, h("tr", {}, ["Note", "État", "Créée", ""].map((t) => h("th", { scope: "col", text: t })))),
+        h("thead", {}, h("tr", {}, ["Note", "Formule", "État", "Créée", ""].map((t) => h("th", { scope: "col", text: t })))),
         h("tbody", {}, rows)))
       : h("p", { class: "muted", text: "Aucune invitation pour l'instant." }),
     h("p", { class: "hint", text: "Les codes eux-mêmes ne sont jamais réaffichés : le serveur n'en garde qu'une empreinte. "

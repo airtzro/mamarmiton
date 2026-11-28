@@ -109,3 +109,20 @@ def test_migration_keeps_existing_accounts_on_plus(tmp_path):
     db._m6_tiers_and_ai_credits(conn)
     conn.execute("COMMIT")
     assert conn.execute("SELECT tier, ai_extra FROM users").fetchone() == ("plus", 0)
+
+
+@pytest.mark.parametrize("tier", ["plus", "base"])
+def test_invite_chooses_the_new_accounts_tier(client, admin_headers, tier):
+    r = client.post("/invites", headers=admin_headers, json={"note": "tante", "tier": tier})
+    assert r.status_code == 201 and r.json()["tier"] == tier
+    listed = client.get("/admin/api/invites", headers=admin_headers).json()
+    assert listed[0]["tier"] == tier
+    r = client.post("/auth/register", json={"invite": r.json()["code"], "username": "tante", "password": PASSWORD})
+    assert r.status_code == 201
+    me = client.get("/me", headers={"Authorization": f"Bearer {r.json()['token']}"}).json()
+    assert me["tier"] == tier and me["ai_allowance"] == tiers.TIERS[tier]
+
+
+def test_invite_defaults_to_base_and_refuses_unknown_tiers(client, admin_headers):
+    assert client.post("/invites", headers=admin_headers, json={}).json()["tier"] == "base"
+    assert client.post("/invites", headers=admin_headers, json={"tier": "gold"}).status_code == 422
