@@ -1,6 +1,6 @@
 """Plain text out of office documents (Word .docx, LibreOffice .odt), standard library only.
 
-Shared by the desktop app and the server, so it must not import anything heavy.
+Imported by the server at start-up, so it must not import anything heavy.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-// Port of mamarmiton/search.py: accent-insensitive search on name + ingredients.
+// First ported from the old desktop app's search.py: accent-insensitive search on name + ingredients.
 
 export const DISH_TYPES = ["Entrée", "Plat", "Accompagnement", "Dessert", "Pain"];
 export const COOKING_TYPES = ["Four", "Poêle", "Casserole", "Vapeur", "Micro-ondes", "Sans cuisson"];

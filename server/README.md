@@ -85,9 +85,9 @@ written by `ops/backup-cron.sh`.
 
 ## Web version
 
-The server also serves the web version of the app at its root address, for example `https://<name>.duckdns.org/` (its files are under `/app/`). Nothing to install: open the address in a phone browser, log in, and use "Add to home screen" for an icon. It has the same accounts, sharing and conflict handling as the desktop app, plus "Importer" (photos, PDFs, documents or pasted text, read on the server; see "Import automatique" below).
+The server also serves the web version of the app at its root address, for example `https://<name>.duckdns.org/` (its files are under `/app/`). Nothing to install: open the address in a phone browser, log in, and use "Add to home screen" for an icon. It has accounts, sharing and conflict handling, plus "Importer" (photos, PDFs, documents or pasted text, read on the server; see "Import automatique" below).
 
-With the router forwarding public port 51820 to the NAS (as in the current setup, and the desktop app's default URL), the address is `https://<name>.duckdns.org:51820/`.
+With the router forwarding public port 51820 to the NAS (as in the current setup), the address is `https://<name>.duckdns.org:51820/`.
 
 The web page is part of the `api` image, so the update command below also updates it.
 
@@ -110,10 +110,9 @@ How a file is read:
 | photo (JPEG, PNG, WebP, GIF, HEIC) | turned upright (EXIF, then Tesseract's orientation check), greyscale, resized, contrast stretched, then OCR |
 
 OCR is Tesseract with French + English, installed in the image (`tesseract-ocr`,
-`tesseract-ocr-fra`). The text is then structured by the desktop app's rule-based reader, and,
-if the model file is there, by the desktop app's small local model (Qwen 2.5 1.5B), whose
-times, servings and quantities are cross-checked against the text exactly as in the desktop
-app. A photo on which OCR finds almost no text is taken as the photo of the dish
+`tesseract-ocr-fra`). The text is then structured by the rule-based reader of the shared core
+(`mamarmiton/importers/`), and, if the model file is there, by a small local model (Qwen 2.5
+1.5B), whose times, servings and quantities are cross-checked against the text. A photo on which OCR finds almost no text is taken as the photo of the dish
 (`dish_photo` in the answer), and the app attaches it to the recipe.
 
 **Optional: the local model.** Without it the import works (rules only, answer `"method":
@@ -121,7 +120,7 @@ app. A photo on which OCR finds almost no text is taken as the photo of the dish
 
 ```sh
 mkdir -p "$DATA_DIR/models"
-# the same file the desktop app uses, e.g. copied from a PC where the app has it:
+# Qwen/Qwen2.5-1.5B-Instruct-GGUF on Hugging Face, about 1 GB:
 cp qwen2.5-1.5b-instruct-q4_0.gguf "$DATA_DIR/models/"
 docker compose up -d api        # the status (GET /import/status) then says "ai": true
 ```
@@ -156,7 +155,7 @@ or server busy.
 | List accounts | `docker compose exec api python -m mamarmiton_server users` |
 | Forgotten password | `docker compose exec -it api python -m mamarmiton_server reset-password maman` (signs out all of her devices) |
 | Back up | `docker compose exec api python -m mamarmiton_server backup /data/backups` (database + photos, one `.tar.gz`); nightly job, restore drill and uptime monitoring: see [`ops/README.md`](ops/README.md) |
-| Update | `git pull && docker compose up -d --build` |
+| Update | `/admin` > Système > Mise à jour du serveur (see [`ops/README.md`](ops/README.md)), or by hand: `git pull && docker compose up -d --build` |
 | Logs | `docker compose logs --tail 100 api caddy` |
 
 ## Sharing levels and recipe credit
@@ -172,8 +171,7 @@ Every recipe has a credit set by the server and never by a client
 (`POST /recipes/{id}/variant`, or `PUT` with `"variant_of"`) keeps the author of
 its source, so the name follows every copy, even after edits, after the
 original is deleted, or after the author's account is gone. The apps show it
-quietly at the bottom of the recipe ("— Variante de « Tarte » de Maman"), and
-the desktop PDF prints it in the footer.
+quietly at the bottom of the recipe ("— Variante de « Tarte » de Maman").
 
 Not prevented: anyone who can read a recipe can still retype it by hand. Old
 desktop apps (before this change) make variants without the credit; set
@@ -195,7 +193,8 @@ previous version. Never edit or reorder a released migration, and never change
 `SCHEMA` (it is migration 1, frozen).
 
 Set `MIN_DESKTOP_VERSION=4.1.0` in `.env` to make the server answer `426` (in
-French, with `min_version`) to desktop apps older than that. Clients announce
+French, with `min_version`) to desktop apps older than that (legacy: the desktop app is
+abandoned, see the `deprecated-windows-desktop` branch). Clients announce
 themselves with `X-Mamarmiton-Client: desktop/<version>`; requests without the
 header are allowed. `GET /version` returns `{"server", "min_desktop"}`.
 
@@ -231,7 +230,7 @@ MAMARMITON_SERVER_DATA=./data .venv/bin/python -m mamarmiton_server serve --port
 `POST /usage` takes anonymous daily counts (`usage_daily`: day, client kind, event, count; no user id,
 no recipe id, no text) so that after 8 weeks `python -m mamarmiton_server usage [--days 56]` shows
 which features are used (least used first). The allowed events are listed once per client
-(`mamarmiton_server/usage.py`, `mamarmiton/usage.py`, `web/usage.js`; a test keeps them equal);
+(`mamarmiton_server/usage.py` and `web/usage.js`; a test keeps them equal);
 unknown ones are ignored. Clients have an opt-out switch. "Signaler un problème" posts to
 `POST /reports` (tied to the account so you can reply), with a label: `category` is `bug`
 (the default, what older apps send), `idea` or `other`; `other` needs `category_other`, the

@@ -1,5 +1,5 @@
 // Kitchen mode: one big step at a time, readable from across the counter.
-// Port of mamarmiton/ui/kitchen.py. Full screen overlay, swipe / arrows / buttons,
+// First ported from the old desktop app's kitchen mode. Full screen overlay, swipe / arrows / buttons,
 // ingredients panel (scaled to the chosen servings), timers, and a screen wake lock.
 // "Terminer" on the last step, after a real cooking session, calls `onFinish` (the "faite N fois").
 import { h, icon } from "./dom.js";

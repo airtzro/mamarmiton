@@ -4,9 +4,9 @@ Everything runs on this server; nothing is sent anywhere:
 
 * .txt, .docx, .odt and PDFs with a text layer are read directly;
 * photos and scanned PDFs go through Tesseract OCR (French + English);
-* the text is structured by the desktop app's rule-based parser and, when its
-  model file is present, by the desktop app's small local model, whose numbers
-  are cross-checked against the text the same way the desktop does.
+* the text is structured by the shared core's rule-based parser
+  (``mamarmiton.importers``) and, when the model file is present, by a small
+  local model, whose numbers are cross-checked against the text.
 
 Uploads stay in memory (Starlette spools very large ones to /tmp, a tmpfs in the
 container). Nothing about an import is stored; the log holds sizes and timings only.
@@ -370,7 +370,7 @@ _PROBE = ("import sys\n"
 
 
 class LocalModel:
-    """The desktop app's small model (llama-cpp-python), loaded once, used by one import at a time.
+    """The small local model (llama-cpp-python), loaded once, used by one import at a time.
 
     It runs in its own thread so an import can give up waiting for it (the answer is then dropped).
     """

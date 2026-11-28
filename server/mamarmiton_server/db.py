@@ -1,6 +1,6 @@
 """SQLite storage. One connection per request; WAL mode allows concurrent reads.
 
-Recipes are stored as the same JSON the desktop app writes (models.Recipe),
+Recipes are stored as the JSON of ``mamarmiton.models.Recipe`` (the old recette.json format),
 minus the per-user ``favori`` flag and the ``images`` list, which live in
 their own tables.
 """

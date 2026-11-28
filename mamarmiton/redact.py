@@ -1,6 +1,6 @@
 """Hide secrets in text sent to the server (problem reports).
 
-Standard library only: the server image ships this file without the rest of the desktop app.
+Standard library only: the server image ships it with only a few other core files.
 """
 
 from __future__ import annotations

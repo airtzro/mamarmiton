@@ -1,4 +1,4 @@
-// Port of mamarmiton/shopping.py: merge the ingredients of several recipes into one
+// First ported from the old desktop app's shopping.py: merge the ingredients of several recipes into one
 // list grouped by aisle (units normalised, French formatting), plus the list state.
 // Pure logic: the storage lives in courses.js.
 import { NUMBER_RE, formatNumber, frac, parseNumber, splitAmountUnit } from "./quantities.js";

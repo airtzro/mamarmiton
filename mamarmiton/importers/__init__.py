@@ -1,7 +1,7 @@
 """Turning PDFs, web pages, photos and documents into recipes.
 
-The heavy importers (pdfplumber, the local AI, httpx) load on first use, so the
-server can import ``heuristic`` and ``documents`` without the desktop dependencies.
+The heavy importers (pdfplumber, the local AI) load on first use, so the
+server can import ``heuristic`` and ``documents`` without them.
 """
 
 from __future__ import annotations

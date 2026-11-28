@@ -1,7 +1,7 @@
 // Anonymous usage counters: how many times per day each feature was used. Nothing else.
 // Counted: an event name from EVENTS and the day. Never counted: recipe names or content, search words,
 // who you are. Kept in localStorage and sent with the sync (POST /usage), then cleared.
-// The same list exists in mamarmiton_server/usage.py and mamarmiton/usage.py (a test keeps them equal).
+// The same list exists in mamarmiton_server/usage.py (a test keeps them equal).
 
 export const EVENTS = [
   "recipe_open", "recipe_create", "recipe_edit", "recipe_delete", "recipe_hide", "delete_undo", "variant_create",

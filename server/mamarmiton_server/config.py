@@ -40,7 +40,7 @@ class Settings:
     import_timeout_s: int = field(default_factory=lambda: _int("MAMARMITON_IMPORT_TIMEOUT_S", 240))
     import_max_pages: int = field(default_factory=lambda: _int("MAMARMITON_IMPORT_MAX_PAGES", 12))  # read per PDF
     import_parallel: int = field(default_factory=lambda: _int("MAMARMITON_IMPORT_PARALLEL", 2))
-    # the GGUF file of the local model; empty = <data dir>/models/<the file name the desktop app uses>
+    # the GGUF file of the local model; empty = <data dir>/models/<config.LLM_MODEL_FILENAME>
     import_model_path: str = field(default_factory=lambda: os.environ.get("MAMARMITON_IMPORT_MODEL_PATH", "").strip())
 
     @property

@@ -3,8 +3,8 @@ name = "mamarmiton-server"
 version = "0.1.0"
 description = "Serveur Mamarmiton : comptes, carnets de recettes personnels et partage"
 requires-python = ">=3.11"
-# also needs the desktop app's `mamarmiton` package (recipe model only), installed
-# with --no-deps from the repository root so the server does not pull in the UI
+# also needs the shared core package `mamarmiton` (recipe model, quantities, importers),
+# installed with --no-deps from the repository root
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
@@ -12,7 +12,7 @@ dependencies = [
     "pillow>=10",
     "python-multipart>=0.0.9",
     # import automatique: PDF text layer (pdfplumber), scanned pages (pypdfium2), Tesseract OCR,
-    # iPhone photos; the desktop's local model (llama-cpp-python) is an optional extra of the image
+    # iPhone photos; the local model's library (llama-cpp-python) is an optional extra of the image
     "pdfplumber>=0.11",
     "pypdfium2>=4.20",
     "pytesseract>=0.3.10",

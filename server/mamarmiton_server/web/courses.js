@@ -1,4 +1,4 @@
-// The shopping list ("Courses"): the logic is in shopping.js (port of shopping.py); this file
+// The shopping list ("Courses"): the logic is in shopping.js; this file
 // keeps the list in localStorage (one list per user, removed at sign-out like the offline
 // copy of the recipes) and draws the view.
 import { servingsText } from "./quantities.js";

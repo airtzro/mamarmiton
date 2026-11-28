@@ -6,11 +6,11 @@ This file replaces the old feature wishlist. Work is picked by **phase**, and ev
 
 ## Decision: the desktop app is abandoned (2026-11-28)
 
-Mamarmiton is now **the server and its web app** (`server/`), used from a phone or a computer's browser. The desktop app (`mamarmiton/`, customtkinter, the Windows exe and the Linux binary) is abandoned: we have no use for it anymore.
+Mamarmiton is now **the server and its web app** (`server/`), used from a phone or a computer's browser. The desktop app (customtkinter, the Windows exe and the Linux binary) is abandoned: we have no use for it anymore.
 
 - No new features, fixes or releases for the desktop app. New work goes into the server and the web app only.
-- Its code, tests and release workflow stay in the repo for now, so nothing breaks while it is removed. Removing it is a separate task.
-- The server keeps accepting existing desktop clients (minimum version 426) until that removal, so nobody's sync breaks overnight.
+- **Removed** from `v4-rewrite` and `v5` on 2026-11-28. Its code, tests and release workflow are archived in `desktop-windows/` on the `deprecated-windows-desktop` branch. `mamarmiton/` now holds only the shared core the server uses (model, quantities, importers).
+- The server still accepts existing desktop clients (the minimum-version check, 426). Removing that support from the API is a separate task.
 - Desktop-only items below (Windows QA, the desktop book switcher, the Linux build) are dropped.
 
 ## Who it is for

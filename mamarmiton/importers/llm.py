@@ -141,6 +141,6 @@ def parse_recipe_with_llm(text: str, model_path: Path | None = None) -> dict | N
     llm = load_model(model_path)
     try:
         return ask_model(llm, text)
-    finally:  # the desktop frees the memory between imports
+    finally:  # free the memory between imports
         del llm
         gc.collect()

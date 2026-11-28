@@ -1,4 +1,4 @@
-// Port of mamarmiton/timers.py: finds cooking durations in French step text
+// First ported from the old desktop app's timers.py: finds cooking durations in French step text
 // ("25 minutes", "1 h 30", "une demi-heure"...). Pure functions, no DOM.
 // Python's \w and \b are Unicode-aware, so they are spelled out with \p{L}\p{N}.
 

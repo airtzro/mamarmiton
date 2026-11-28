@@ -4,7 +4,7 @@
 #   docker build -f server/Dockerfile --build-arg WITH_LLM=0 -t mamarmiton-api .
 FROM python:3.13-slim
 
-# 1 = install llama-cpp-python (prebuilt CPU wheel) so the import can use the desktop's local model
+# 1 = install llama-cpp-python (prebuilt CPU wheel) so the import can use the local model
 # when its file is in DATA_DIR/models; the model file itself is never part of the image
 ARG WITH_LLM=1
 ARG LLAMA_CPP_INDEX=https://abetlen.github.io/llama-cpp-python/whl/cpu
@@ -30,7 +30,7 @@ RUN if [ "$WITH_LLM" = "1" ]; then \
         pip install --only-binary llama-cpp-python --extra-index-url "$LLAMA_CPP_INDEX" "llama-cpp-python>=0.3,<0.4"; \
     fi
 
-# only the recipe model and the importers of the desktop app, without its UI dependencies
+# the shared core (mamarmiton/): recipe model, quantities and importers
 COPY pyproject.toml README.md ./
 COPY mamarmiton/__init__.py mamarmiton/models.py mamarmiton/quantities.py mamarmiton/redact.py mamarmiton/config.py mamarmiton/tls.py mamarmiton/
 COPY mamarmiton/importers/__init__.py mamarmiton/importers/documents.py mamarmiton/importers/heuristic.py mamarmiton/importers/pdf_text.py mamarmiton/importers/llm.py mamarmiton/importers/pipeline.py mamarmiton/importers/web.py mamarmiton/importers/
