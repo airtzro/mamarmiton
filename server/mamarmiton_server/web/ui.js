@@ -2,11 +2,16 @@
 import { h, icon, append } from "./dom.js";
 
 // ------------------------------------------------------------------ toasts
-export function toast(message, kind = "info") {
+/** `action` ({text, onClick}) adds a button, e.g. "Annuler"; such a toast stays a little longer. */
+export function toast(message, kind = "info", action = null) {
   const box = document.getElementById("toasts");
-  const el = h("div", { class: `toast toast-${kind}`, text: message });
+  const el = h("div", { class: `toast toast-${kind}${action ? " has-action" : ""}`, text: message });
+  if (action) {
+    el.append(h("button", { class: "toast-action", type: "button", text: action.text,
+      onClick: () => { el.remove(); action.onClick(); } }));
+  }
   box.append(el);
-  setTimeout(() => el.remove(), kind === "error" ? 7000 : 3500);
+  setTimeout(() => el.remove(), kind === "error" || action ? 7000 : 3500);
 }
 
 /** The small "Hors ligne" badge, with the number of edits waiting to be sent. */

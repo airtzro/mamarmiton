@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import ctypes
 import sys
+import time
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
 import customtkinter as ctk
 
+from mamarmiton.cooks import counts_as_cooked
 from mamarmiton.models import Recipe, servings_text
 from mamarmiton.quantities import scale_quantity
 from mamarmiton.timers import find_durations, format_short
@@ -52,6 +54,7 @@ class KitchenView(ctk.CTkFrame):
         self.index = max(0, min(start, len(self.steps) - 1))
         self.servings = servings or recipe.pour
         self.show_ingredients = False
+        self.opened_at = time.monotonic()  # "Terminer" after a quick read-through is not cooking
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(2, weight=1)  # rows: top, progress, step, "ensuite", buttons
@@ -130,7 +133,7 @@ class KitchenView(ctk.CTkFrame):
             self.index += 1
             self._render()
         else:
-            self.close()
+            self.app.close_kitchen(finished=counts_as_cooked(time.monotonic() - self.opened_at))
 
     def toggle_ingredients(self) -> None:
         self.show_ingredients = not self.show_ingredients

@@ -16,6 +16,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 from mamarmiton import APP_NAME, __version__, config, updates, usage
+from mamarmiton.cooks import finish_message
 from mamarmiton.importers import ImportResult
 from mamarmiton.models import DISH_TYPES, Recipe, fold
 from mamarmiton.search import Filters, search, tag_counts
@@ -568,15 +569,47 @@ class App(ctk.CTk):
         self.timers.dock(True)
         keep_awake(True)
 
-    def close_kitchen(self) -> None:
+    def close_kitchen(self, finished: bool = False) -> None:
+        """``finished``: left with "Terminer" on the last step after really cooking (one more time cooked)."""
         if self.kitchen is None:
             return
+        recipe = self.kitchen.recipe
         self.kitchen.destroy()
         self.kitchen = None
         self.report_button.show()
         self.bind("<Configure>", self._on_window_resize, add="+")
         self.timers.dock(False)
         keep_awake(False)
+        if finished:
+            self._finished_cooking(recipe)
+
+    def _finished_cooking(self, recipe: Recipe) -> None:
+        """Count it, say so in the goodbye toast, and let "Annuler" take it back."""
+        usage.hit("kitchen_finish")
+        store = self.store
+        try:
+            cook_id = store.add_cook(recipe.id)
+        except Exception:  # noqa: BLE001 - a nicety must never break leaving kitchen mode
+            log.exception("Could not count the cook")
+            return
+        self._mutated()
+        self.refresh(recipe)
+        count, _ = store.cook_count(recipe.id)
+
+        def undo() -> None:
+            self._toast = None
+            store.undo_cook(recipe.id, cook_id)
+            if store is self.store:
+                self._mutated()
+                if self.current is self.detail:
+                    self.refresh(recipe)
+
+        def expire() -> None:
+            self._toast = None
+
+        self.finish_pending_delete()
+        self._toast = Toast(self, finish_message(count, self.settings.show_cook_count), "Annuler", undo, expire,
+                            seconds=8)
 
     def _kitchen_key(self, action: str) -> None:
         if self.kitchen is not None:
@@ -902,6 +935,12 @@ class App(ctk.CTk):
         self.settings.share_usage = value
         self.settings.save()
         usage.set_enabled(value)
+
+    def set_show_cook_count(self, value: bool) -> None:
+        self.settings.show_cook_count = value
+        self.settings.save()
+        if self.current is self.detail and self.detail.recipe is not None:
+            self.refresh(self.detail.recipe)
 
     def set_check_updates(self, value: bool) -> None:
         self.settings.check_updates = value

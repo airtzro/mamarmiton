@@ -15,11 +15,13 @@ import logging
 import os
 import shutil
 import tempfile
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from mamarmiton import config
+from mamarmiton.cooks import now_iso
 from mamarmiton.models import Recipe, fold
 
 log = logging.getLogger(__name__)
@@ -100,6 +102,7 @@ class RecipeStore:
         self.images_root = images_root or config.images_dir()
         self.warnings: list[str] = []
         self._recipes: list[Recipe] = []
+        self._cooks: dict[str, list[list[str]]] | None = None  # read on first use, see cook_count
         self.load()
 
     # ------------------------------------------------------------------ io
@@ -280,6 +283,51 @@ class RecipeStore:
         recipe.favori = not recipe.favori
         self.save()
         return recipe.favori
+
+    # --------------------------------------------- "faite N fois" (kitchen mode)
+    # Kept in cuisine.json next to the recipes, not inside them: recette.json stays as it was,
+    # and a recipe is not "modified" because it was cooked. {recipe_id: [[cook_id, iso date], ...]}
+    @property
+    def _cooks_path(self) -> Path:
+        return self.path.with_name("cuisine.json")
+
+    def _cook_log(self) -> dict[str, list[list[str]]]:
+        if self._cooks is None:
+            self._cooks = {}
+            try:
+                with open(self._cooks_path, encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    self._cooks = {str(k): [list(map(str, e))[:2] for e in v if isinstance(e, list) and len(e) >= 2]
+                                   for k, v in data.items() if isinstance(v, list)}
+            except (OSError, ValueError, TypeError):
+                pass
+        return self._cooks
+
+    def _save_cooks(self) -> None:
+        try:
+            _atomic_write_json(self._cooks_path, {k: v for k, v in self._cook_log().items() if v})
+        except OSError:
+            log.warning("Could not save %s", self._cooks_path, exc_info=True)
+
+    def cook_count(self, recipe_id: str) -> tuple[int, str]:
+        """(times cooked, ISO date of the last time)."""
+        entries = self._cook_log().get(recipe_id) or []
+        return len(entries), max((e[1] for e in entries), default="")
+
+    def add_cook(self, recipe_id: str) -> str:
+        """One more time cooked; returns the id that ``undo_cook`` takes."""
+        cook_id = uuid.uuid4().hex
+        self._cook_log().setdefault(recipe_id, []).append([cook_id, now_iso()])
+        self._save_cooks()
+        return cook_id
+
+    def undo_cook(self, recipe_id: str, cook_id: str) -> None:
+        entries = self._cook_log().get(recipe_id) or []
+        kept = [e for e in entries if e[0] != cook_id]
+        if len(kept) != len(entries):
+            self._cook_log()[recipe_id] = kept
+            self._save_cooks()
 
     # -------------------------------------------------------------- images
     def image_folder(self, recipe: Recipe) -> Path:

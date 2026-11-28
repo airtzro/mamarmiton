@@ -233,6 +233,7 @@ function afterChange(changed) {
   else if (view.kind === "detail" && changed.has(view.id) && !hasOpenDialog()) view.update();
 }
 window.addEventListener("mamarmiton:data", () => view && view.kind === "home" && view.update());
+window.addEventListener("mamarmiton:detail", () => view && view.kind === "detail" && view.update());
 window.addEventListener("focus", refresh);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
 

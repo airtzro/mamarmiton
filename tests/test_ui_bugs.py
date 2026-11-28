@@ -86,6 +86,31 @@ def test_shortcuts_ignored_in_kitchen_mode(app):
     app.close_kitchen()
 
 
+def test_finishing_in_kitchen_mode_counts_once_with_undo(app):
+    recipe = app.store.all()[0]
+    app.open_recipe(recipe)
+    app.open_kitchen(recipe)
+    _pump(app)
+    app._kitchen_key("next")  # one step: "Terminer" at once, a read-through does not count
+    _pump(app)
+    assert app.kitchen is None and app.store.cook_count(recipe.id)[0] == 0
+
+    app.open_kitchen(recipe)
+    app.kitchen.opened_at -= 15 * 60  # a quarter of an hour at the stove
+    app._kitchen_key("next")
+    _pump(app)
+    assert app.store.cook_count(recipe.id)[0] == 1
+    labels = [w.cget("text") for w in app._toast.winfo_children() if not hasattr(w, "invoke")]
+    assert "Bon appétit ! Première fois pour cette recette." in labels
+    assert app.current is app.detail and app.detail.signature[-1][0] == 1  # the page shows "Faite une fois"
+    button = next(w for w in app._toast.winfo_children() if hasattr(w, "invoke"))
+    button.invoke()  # "Annuler"
+    _pump(app)
+    assert app.store.cook_count(recipe.id)[0] == 0
+    app.set_show_cook_count(False)
+    assert app.settings.show_cook_count is False
+
+
 def test_search_debounce_does_not_pull_user_off_the_recipe(app):
     app.home.search.entry.insert(0, "Rec")
     app.home.search._typed()  # schedules the debounced refresh

@@ -619,3 +619,39 @@ def test_cache_from_before_credits_fetches_everything_once(make_store, tmp_path)
     again.sync()
     assert again.credit(r.id)["author"] == "alice"
     assert not RemoteStore(a.client, cache_dir=a.cache_dir)._full_pull
+
+
+# ------------------------------------------------------------- cook counts
+def test_cooks_queue_offline_sync_and_reach_the_other_device(make_store, net, http, tmp_path):
+    a = make_store("alice")
+    r = a.add(recipe())
+    a.sync()
+    version = a._meta[r.id]["version"]
+    net.down = True
+    first = a.add_cook(r.id)
+    second = a.add_cook(r.id)
+    a.undo_cook(r.id, second)  # never sent: dropped from the outbox
+    assert a.cook_count(r.id)[0] == 1 and [o["op"] for o in a._outbox] == ["cook"]
+    net.down = False
+    assert a.sync().ok and a.pending_count == 0
+    assert a.cook_count(r.id)[0] == 1 and a._meta[r.id]["version"] == version  # cooking is not an edit
+    b = login_store(http, tmp_path, "alice", "b")
+    b.sync()
+    assert b.cook_count(r.id)[0] == 1
+    b.undo_cook(r.id, first)  # sent from another device: still undone on the server
+    b.sync()
+    a.sync()
+    assert a.cook_count(r.id) == (0, "")
+    a.add_cook(r.id)
+    again = RemoteStore(a.client, cache_dir=a.cache_dir)  # restart before syncing
+    assert again.cook_count(r.id)[0] == 1 and again.pending_count == 1
+
+
+def test_cook_on_a_recipe_deleted_meanwhile_is_dropped(make_store):
+    a = make_store("alice")
+    r = a.add(recipe())
+    a.sync()
+    a.client.delete_recipe(r.id)  # gone on the server (another device)
+    a.add_cook(r.id)
+    assert a.sync().ok and a.pending_count == 0
+    assert a.cook_count(r.id) == (0, "")

@@ -15,6 +15,7 @@ export const EVENT_LABELS = {
   url_import: "Importer depuis un site",
   pdf_export: "Exporter en PDF",
   kitchen_open: "Mode cuisine",
+  kitchen_finish: "Recette terminée (mode cuisine)",
   timer_start: "Lancer un minuteur",
   shopping_add: "Ajouter aux courses",
   shopping_open: "Ouvrir les courses",

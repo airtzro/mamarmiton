@@ -1,7 +1,7 @@
 import { api } from "./api.js";
 import { hit } from "./usage.js";
 import { h, icon, clear } from "./dom.js";
-import { canEdit, creditLine, deleteRecipe, displayName, getRecipe, hideRecipe, makeVariant, photos, state, sync } from "./state.js";
+import { canEdit, creditLine, deleteRecipe, displayName, getRecipe, hideRecipe, makeVariant, photos, recordCook, state, sync, undoCook } from "./state.js";
 import { frac, scaleQuantity, servingsText } from "./quantities.js";
 import { formatMinutes } from "./search.js";
 import { actionMenu, busy, confirmDialog, openDialog, toast } from "./ui.js";
@@ -10,8 +10,24 @@ import { openShareDialog } from "./share.js";
 import { openKitchen } from "./kitchen.js";
 import { timerButtons } from "./timer-tray.js";
 import { addRecipeToShopping, servingsInList } from "./courses.js";
+import { cookLine, finishMessage, showCooks } from "./cooks.js";
 
 const servingsMemo = new Map();  // recipe id -> chosen number of people (kept across refreshes)
+
+/** "Terminer" in kitchen mode: one more time cooked, said in the goodbye toast, with a way back. */
+// redraws the recipe page if it is still the one on screen (app.js); the cook may have moved on
+const refreshDetail = () => window.dispatchEvent(new Event("mamarmiton:detail"));
+
+async function finishedCooking(recipe) {
+  hit("kitchen_finish");
+  const { cookId, count } = await recordCook(recipe.id);
+  refreshDetail();
+  toast(finishMessage(count, showCooks()), "ok", cookId ? { text: "Annuler", onClick: async () => {
+    await undoCook(recipe.id, cookId);
+    refreshDetail();
+    toast("D'accord, cette fois ne compte pas.", "info");
+  } } : null);
+}
 
 function openLightbox(recipe, start) {
   let index = start;
@@ -68,7 +84,7 @@ export function renderDetail(main, id, { onEdit, onGone, onChange }) {
       onClick: () => toggleFavorite(recipe, onChange) }, icon(recipe.favori ? "star-filled" : "star", 22));
     const cookBtn = recipe.etapes.length
       ? h("button", { class: "btn btn-primary btn-big", type: "button",
-        onClick: () => hit("kitchen_open") || openKitchen(recipe, { servings: servingsMemo.get(id) ?? recipe.pour }) },
+        onClick: () => hit("kitchen_open") || openKitchen(recipe, { servings: servingsMemo.get(id) ?? recipe.pour, onFinish: () => finishedCooking(recipe) }) },
       icon("chef", 22), h("span", { text: "Commencer à cuisiner" }))
       : null;
     const inList = servingsInList(id);
@@ -185,6 +201,9 @@ export function renderDetail(main, id, { onEdit, onGone, onChange }) {
       h("dl", { class: "facts" }, facts.map(([label, value]) =>
         h("div", { class: "fact" }, h("dt", { text: label }), h("dd", { class: "serif", text: value })))),
       h("div", { class: "hero-actions" }, cookBtn, shopBtn, favBtn),
+      showCooks() && recipe.cooked
+        ? h("p", { class: "hint cook-line" }, icon("chef", 18), cookLine(recipe.cooked, recipe.cooked_last))
+        : null,
       recipe.tags.length
         ? h("p", { class: "tag-list" }, recipe.tags.map((tag) => h("button", {
           class: "chip-btn chip-tag", type: "button", title: `Voir les recettes « ${tag} »`,

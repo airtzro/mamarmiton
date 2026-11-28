@@ -230,6 +230,19 @@ def _m6_tiers_and_ai_credits(conn: sqlite3.Connection) -> None:
 )""")
 
 
+def _m7_cooks(conn: sqlite3.Connection) -> None:
+    """Each time someone finished a recipe in kitchen mode. Per person, like favourites: a shared
+    recipe keeps one count per cook, and cooking never touches the recipe (no version bump, no
+    conflict). ``id`` comes from the device, so a retried or replayed offline send counts once."""
+    conn.execute("""CREATE TABLE cooks (
+    id        TEXT PRIMARY KEY,
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+    cooked_at TEXT NOT NULL
+)""")
+    conn.execute("CREATE INDEX cooks_user ON cooks(user_id, recipe_id)")
+
+
 # Ordered, append-only: (version, function(conn)). Never edit or reorder a released migration.
 # A migration runs inside the transaction that also bumps ``user_version``: just execute SQL,
 # never commit. See "Schema migrations" in server/README.md.
@@ -240,6 +253,7 @@ MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (4, _m4_hidden_recipes),
     (5, _m5_credit_and_copy_rights),
     (6, _m6_tiers_and_ai_credits),
+    (7, _m7_cooks),
 ]
 
 

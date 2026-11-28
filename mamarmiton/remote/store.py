@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Callable
 
 from mamarmiton import config
+from mamarmiton.cooks import bump, now_iso
 from mamarmiton.models import Recipe
 from mamarmiton.remote.client import ApiClient, ApiError, AuthError, ConflictError, OfflineError, UpgradeRequired
 from mamarmiton.storage import RecipeStore, Trashed, _atomic_write_json, copy_as_variant
@@ -103,6 +104,7 @@ class RemoteStore:
         self._meta: dict[str, dict] = {}
         self._outbox: list[dict] = []
         self._conflicts: list[Conflict] = []
+        self._cooked: dict[str, dict] = {}  # {id: {count, last}}: my "faite N fois", per person on the server
         self._seq = 0
         self._full_pull = False
         self._op_error = ""  # message of an operation the server refused during this sync
@@ -150,6 +152,9 @@ class RemoteStore:
                                                 Recipe.from_dict(c["theirs"])))
             except (ValueError, KeyError, TypeError):
                 pass
+        cooked = cache.get("cooked")
+        if isinstance(cooked, dict):
+            self._cooked = {k: v for k, v in cooked.items() if isinstance(v, dict) and isinstance(v.get("count"), int)}
         outbox = cache.get("outbox")
         if not isinstance(outbox, list):  # old cache, or cache.json unreadable: use the copy
             outbox = self._read_json(self._outbox_path, [])
@@ -167,6 +172,7 @@ class RemoteStore:
                             for rid, r in self._recipes.items()},
                 "conflicts": [{"recipe_id": c.recipe_id, "mine": c.mine.to_dict(), "theirs": c.theirs.to_dict()}
                               for c in self._conflicts],
+                "cooked": self._cooked,
             })
             try:  # only a fallback copy: the real queue is inside cache.json
                 _atomic_write_json(self._outbox_path, self._outbox)
@@ -403,6 +409,32 @@ class RemoteStore:
             self._save()
             return recipe.favori
 
+    # --------------------------------------------- "faite N fois" (kitchen mode)
+    def cook_count(self, recipe_id: str) -> tuple[int, str]:
+        with self._lock:
+            entry = self._cooked.get(recipe_id) or {}
+            return int(entry.get("count", 0)), str(entry.get("last") or "")
+
+    def add_cook(self, recipe_id: str) -> str:
+        """One more time cooked, sent with the next sync; returns the id that ``undo_cook`` takes."""
+        cook_id = uuid.uuid4().hex
+        at = now_iso()
+        with self._lock:
+            self._push_op({"op": "cook", "id": recipe_id, "cook": cook_id, "at": at})
+            bump(self._cooked, recipe_id, 1, at)
+            self._save()
+        return cook_id
+
+    def undo_cook(self, recipe_id: str, cook_id: str) -> None:
+        with self._lock:
+            queued = next((o for o in self._outbox if o["op"] == "cook" and o.get("cook") == cook_id), None)
+            if queued:  # never sent: just forget it
+                self._remove_op(queued["uid"])
+            else:
+                self._push_op({"op": "uncook", "id": recipe_id, "cook": cook_id})
+            bump(self._cooked, recipe_id, -1)
+            self._save()
+
     # -------------------------------------------------------------- images
     def image_folder(self, recipe: Recipe) -> Path:
         return self.images_root / recipe.id
@@ -615,6 +647,16 @@ class RemoteStore:
                 self._finish(op)
             elif kind == "fav":
                 self.client.set_favorite(rid, op["value"])
+                self._finish(op)
+            elif kind in ("cook", "uncook"):
+                try:
+                    if kind == "cook":
+                        self.client.add_cook(rid, op["cook"])
+                    else:
+                        self.client.remove_cook(rid, op["cook"])
+                except ApiError as exc:
+                    if exc.status not in (404, 422):  # recipe gone or unshared meanwhile: nothing to count
+                        raise
                 self._finish(op)
             elif kind in ("hide", "unhide"):
                 try:
@@ -869,6 +911,16 @@ class RemoteStore:
                     recipe.favori = value
                     result.changed = True
                 self._meta[rid]["fav"] = value
+            if isinstance(data.get("cooked"), dict):  # older servers send nothing: keep mine
+                cooked = {k: v for k, v in data["cooked"].items() if k in self._recipes and isinstance(v, dict)}
+                for op in self._outbox:  # cooked while this sync ran: not on the server yet
+                    if op["op"] == "cook":
+                        bump(cooked, op["id"], 1, op.get("at", ""))
+                    elif op["op"] == "uncook":
+                        bump(cooked, op["id"], -1)
+                if cooked != self._cooked:
+                    self._cooked = cooked
+                    result.changed = True
             self._seq = data["seq"]
             self._save()
 
@@ -876,6 +928,7 @@ class RemoteStore:
         self._drop_ops(rid)
         self._recipes.pop(rid, None)
         self._meta.pop(rid, None)
+        self._cooked.pop(rid, None)
         shutil.rmtree(self.images_root / rid, ignore_errors=True)
 
     def _apply_item(self, item: dict, force: bool = False) -> bool:

@@ -24,6 +24,7 @@ class Settings:
     last_update_check: str = ""  # ISO date of the last check
     snoozed_version: str = ""  # version the user postponed with "Plus tard"
     share_usage: bool = True  # anonymous usage counters (see mamarmiton.usage)
+    show_cook_count: bool = True  # "Faite 3 fois" on the recipe page (see mamarmiton.cooks)
 
     @classmethod
     def load(cls) -> "Settings":

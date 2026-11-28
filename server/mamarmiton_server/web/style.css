@@ -141,6 +141,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
 .offline-badge[hidden] { display: none; }
 .toasts { position: fixed; z-index: 60; left: 12px; right: 12px; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .toast { background: var(--bar); color: var(--bar-text); padding: 12px 20px; border-radius: 12px; box-shadow: var(--shadow); font-weight: 700; max-width: 520px; }
+.toast.has-action { pointer-events: auto; display: flex; align-items: center; gap: 16px; padding-right: 8px; }
+.toast-action { background: transparent; color: inherit; border: 2px solid currentColor; border-radius: 10px; min-height: 44px; padding: 0 16px; font: inherit; font-weight: 700; cursor: pointer; flex: none; }
 .toast-error { background: var(--danger); color: #fff; }
 :root[data-theme="dark"] .toast-error { color: #2A0B09; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .toast-error { color: #2A0B09; } }
@@ -547,6 +549,7 @@ main { padding-bottom: 72px; }
 .pour-row input[type="text"] { flex: 1; min-width: 0; }
 
 .source-line { overflow-wrap: anywhere; }
+.cook-line { display: flex; gap: 8px; align-items: center; margin: 0; }
 
 /* ------------------------------------------------------------- print
    A recipe (or the shopping list) on A4, black on white, at the servings shown on screen.

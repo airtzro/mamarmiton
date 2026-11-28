@@ -105,6 +105,8 @@ export const api = {
   deleteRecipe: (id) => request("DELETE", `/recipes/${id}`),
   setFavorite: (id, on) => request(on ? "PUT" : "DELETE", `/recipes/${id}/favorite`),
   setHidden: (id, on) => request(on ? "PUT" : "DELETE", `/recipes/${id}/hidden`),
+  addCook: (id, cookId) => json(request("PUT", `/recipes/${id}/cooks/${cookId}`)),
+  removeCook: (id, cookId) => json(request("DELETE", `/recipes/${id}/cooks/${cookId}`)),
 
   uploadImage(id, file) {
     const form = new FormData();

@@ -9,6 +9,7 @@ export const state = {
   users: [],                // other accounts [{username, display_name}]
   entries: new Map(),       // id -> server entry {id, recipe, version, owner, access, images}
   favorites: new Set(),
+  cooked: {},               // id -> {count, last}: how often I finished it in kitchen mode
   seq: 0,
   filters: { text: "", category: "", tags: [], sort: "Favoris d'abord", book: null },  // book: see books.js; null = not loaded yet
 };
@@ -19,6 +20,7 @@ export function resetState() {
   state.users = [];
   state.entries = new Map();
   state.favorites = new Set();
+  state.cooked = {};
   state.seq = 0;
   state.filters = { text: "", category: "", tags: [], sort: "Favoris d'abord", book: null };
   photos.clear();
@@ -44,6 +46,8 @@ export function recipeOf(entry) {
     cree_le: r.cree_le || "",
     modifie_le: r.modifie_le || "",
     favori: state.favorites.has(entry.id),
+    cooked: state.cooked[entry.id]?.count || 0,
+    cooked_last: state.cooked[entry.id]?.last || "",
     access: entry.access,
     owner: entry.owner,
     // may I make my own variant? (older servers send nothing: variants were always allowed)
@@ -99,6 +103,7 @@ export function applyEntry(entry) {
 export function dropRecipe(id) {
   state.entries.delete(id);
   state.favorites.delete(id);
+  delete state.cooked[id];
   photos.forgetRecipe(id);
 }
 
@@ -132,6 +137,13 @@ export async function sync() {
   const favChanged = favorites.size !== state.favorites.size || [...favorites].some((id) => !state.favorites.has(id));
   if (favChanged) for (const id of new Set([...favorites, ...state.favorites])) if (favorites.has(id) !== state.favorites.has(id)) changed.add(id);
   state.favorites = favorites;
+  if (data.cooked) {  // older servers send nothing: keep what we have (the outbox is empty here, see flush above)
+    const cooked = { ...data.cooked };
+    for (const id of new Set([...Object.keys(cooked), ...Object.keys(state.cooked)])) {
+      if (cooked[id]?.count !== state.cooked[id]?.count) changed.add(id);
+    }
+    state.cooked = cooked;
+  }
   state.seq = data.seq;
   await persist();
   return changed;
@@ -179,7 +191,7 @@ async function refreshPending() {
 export async function persist() {
   if (!state.me) return;
   await store.saveSnapshot(state.me.username, {
-    entries: [...state.entries.values()], favorites: [...state.favorites], seq: state.seq, users: state.users,
+    entries: [...state.entries.values()], favorites: [...state.favorites], cooked: state.cooked, seq: state.seq, users: state.users,
   });
 }
 
@@ -189,6 +201,7 @@ export async function hydrate(username) {
   if (!snap || !Array.isArray(snap.entries) || !Array.isArray(snap.favorites)) return false;
   state.entries = new Map(snap.entries.map((e) => [e.id, e]));
   state.favorites = new Set(snap.favorites);
+  state.cooked = snap.cooked && typeof snap.cooked === "object" ? snap.cooked : {};
   state.seq = Number(snap.seq) || 0;
   // a copy saved before recipes carried their author's credit: fetch everything once
   if (snap.entries.some((e) => e.version !== null && !("credit" in e))) state.seq = 0;
@@ -284,6 +297,57 @@ export async function setFavorite(id, on) {
   return { queued: true };
 }
 
+// ------------------------------------------------- "faite N fois" (kitchen mode)
+function bumpCount(cooked, id, delta, at = "") {
+  const old = cooked[id] || { count: 0, last: "" };
+  const count = Math.max(0, old.count + delta);
+  if (count === 0) delete cooked[id];
+  else cooked[id] = { count, last: delta > 0 ? at || new Date().toISOString() : old.last };
+}
+
+const applyCount = (id, result) => {
+  if (result.count > 0) state.cooked[id] = { count: result.count, last: result.last || "" };
+  else delete state.cooked[id];
+};
+
+/**
+ * I finished this recipe in kitchen mode: one more time cooked. Never throws (it is a nicety,
+ * not something to bother the cook with). Returns {cookId, count}; `cookId` undoes it.
+ */
+export async function recordCook(id) {
+  const cookId = newId();
+  try {
+    applyCount(id, await api.addCook(id, cookId));
+  } catch (e) {
+    if (!isOfflineError(e) && !(e.status >= 500 || e.status === 429)) return { cookId: null, count: state.cooked[id]?.count || 0 };
+    const at = new Date().toISOString();
+    try { await store.outboxAdd({ user: userName(), op: "cook", id, cook: cookId, at }); } catch { return { cookId: null, count: 0 }; }
+    bumpCount(state.cooked, id, 1, at);
+    await refreshPending();
+  }
+  await persist();
+  return { cookId, count: state.cooked[id]?.count || 0 };
+}
+
+/** The "Annuler" right after finishing: take that time back. */
+export async function undoCook(id, cookId) {
+  if (!cookId) return;
+  const queued = (await queuedFor(id)).find((o) => o.op === "cook" && o.cook === cookId);
+  if (queued) {
+    await store.outboxDelete(queued.uid);
+    bumpCount(state.cooked, id, -1);
+    await refreshPending();
+  } else {
+    try { applyCount(id, await api.removeCook(id, cookId)); } catch (e) {
+      if (!isOfflineError(e)) return;
+      await store.outboxAdd({ user: userName(), op: "uncook", id, cook: cookId }).catch(() => {});
+      bumpCount(state.cooked, id, -1);
+      await refreshPending();
+    }
+  }
+  await persist();
+}
+
 const isOfflineError = (e) => e && (e.offline || e.status === 0);
 
 /** Keep the edit as "<nom> (ma version)" next to the server's recipe, so nothing is lost. */
@@ -301,6 +365,11 @@ async function runOp(op, later, changed) {
     changed.add(id);
   } else if (op.op === "fav") {
     try { await api.setFavorite(id, op.value); } catch (e) { if (e.status !== 404) throw e; }
+    changed.add(id);
+  } else if (op.op === "cook" || op.op === "uncook") {
+    // a recipe deleted or unshared meanwhile: nothing left to count
+    try { applyCount(id, await (op.op === "cook" ? api.addCook(id, op.cook) : api.removeCook(id, op.cook))); }
+    catch (e) { if (e.status !== 404 && e.status !== 422) throw e; }
     changed.add(id);
   } else {
     try {

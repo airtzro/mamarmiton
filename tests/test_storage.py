@@ -251,3 +251,29 @@ def test_v3_migration_is_idempotent_and_keeps_favorites_if_save_fails(tmp_path, 
     assert [r.favori for r in first.all()] == [True, False]
     second = RecipeStore(path, path.parent / "img")
     assert [(r.id, r.nom, r.favori) for r in second.all()] == [(r.id, r.nom, r.favori) for r in first.all()]
+
+
+def test_cook_counts_live_beside_the_recipes(isolated_data_dir):
+    store = RecipeStore()
+    r = store.add(Recipe(nom="Crêpes", etapes=["Mélanger"]))
+    before = (isolated_data_dir / "recette.json").read_text(encoding="utf-8")
+    assert store.cook_count(r.id) == (0, "")
+    first = store.add_cook(r.id)
+    second = store.add_cook(r.id)
+    count, last = store.cook_count(r.id)
+    assert count == 2 and last
+    assert (isolated_data_dir / "recette.json").read_text(encoding="utf-8") == before  # the recipe file is untouched
+    store.undo_cook(r.id, second)
+    store.undo_cook(r.id, second)  # twice: no harm
+    again = RecipeStore()
+    assert again.cook_count(r.id)[0] == 1
+    again.undo_cook(r.id, first)
+    assert RecipeStore().cook_count(r.id) == (0, "")
+
+
+def test_unreadable_cook_file_is_ignored(isolated_data_dir):
+    store = RecipeStore()
+    (isolated_data_dir / "cuisine.json").write_text("{not json", encoding="utf-8")
+    assert store.cook_count("x") == (0, "")
+    store.add_cook("x")
+    assert RecipeStore().cook_count("x")[0] == 1

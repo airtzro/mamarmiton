@@ -231,24 +231,29 @@ class HelpDialog(Modal):
         size = setting_row(2, "Taille du texte", "Agrandit tout l'écran.",
                            Choice(card, list(TEXT_SIZES), command=app.set_text_size, height=38), below=True)
         size.set(settings.text_size)
+        cook_var = ctk.BooleanVar(value=settings.show_cook_count)
+        setting_row(3, "Afficher combien de fois j'ai fait chaque recette",
+                    "Compté quand vous appuyez sur « Terminer » en mode cuisine.",
+                    theme.switch(card, text="", variable=cook_var, width=50,
+                                 command=lambda: app.set_show_cook_count(cook_var.get())))
         ai_var = ctk.BooleanVar(value=settings.use_ai)
-        setting_row(3, "Lire les recettes importées avec l'IA", "Plus précis, mais un peu plus lent.",
+        setting_row(4, "Lire les recettes importées avec l'IA", "Plus précis, mais un peu plus lent.",
                     theme.switch(card, text="", variable=ai_var, width=50, command=lambda: app.set_use_ai(ai_var.get())))
         upd_var = ctk.BooleanVar(value=settings.check_updates)
-        setting_row(4, "Vérifier les mises à jour", "Prévient quand une nouvelle version existe.",
+        setting_row(5, "Vérifier les mises à jour", "Prévient quand une nouvelle version existe.",
                     theme.switch(card, text="", variable=upd_var, width=50,
                                  command=lambda: app.set_check_updates(upd_var.get())))
         share_var = ctk.BooleanVar(value=settings.share_usage)
-        setting_row(5, "Partager des statistiques d'utilisation anonymes",
+        setting_row(6, "Partager des statistiques d'utilisation anonymes",
                     "Aide à savoir quelles fonctions servent.",
                     theme.switch(card, text="", variable=share_var, width=50,
                                  command=lambda: app.set_share_usage(share_var.get())))
         note = ctk.CTkLabel(card, text=usage.EXPLANATION + "\nAucune statistique n'est envoyée si vous n'êtes pas "
                             "connecté à un compte.", font=theme.font(12), text_color=theme.MUTED, anchor="w",
                             justify="left", wraplength=560)
-        note.grid(row=12, column=0, columnspan=2, sticky="w", padx=20, pady=(0, 6))
+        note.grid(row=14, column=0, columnspan=2, sticky="w", padx=20, pady=(0, 6))
         wrapped.append((note, 2 * 10 + 2 * 20 + 4))
-        ctk.CTkFrame(card, fg_color="transparent", height=1, width=1).grid(row=13, column=0, pady=(0, 10))
+        ctk.CTkFrame(card, fg_color="transparent", height=1, width=1).grid(row=15, column=0, pady=(0, 10))
 
         # --- updates
         card = theme.card(body)

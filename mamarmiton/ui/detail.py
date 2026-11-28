@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import customtkinter as ctk
 
+from mamarmiton.cooks import cook_line
 from mamarmiton.models import Recipe, format_minutes, servings_text
 from mamarmiton.quantities import scale_quantity
 from mamarmiton.timers import find_durations, format_short
@@ -166,7 +167,7 @@ class DetailView(ctk.CTkFrame):
         return (json.dumps(recipe.to_dict(), sort_keys=True), recipe.favori,
                 tuple(p.name for p in store.image_paths(recipe)), rl.can_edit(store, recipe.id),
                 rl.can_delete(store, recipe.id), self.app.owner_name(recipe), self.app.credit(recipe),
-                self.app.can_copy(recipe))
+                self.app.can_copy(recipe), self.app.settings.show_cook_count, store.cook_count(recipe.id))
 
     def show(self, recipe: Recipe) -> None:
         same = self.recipe is not None and self.recipe.id == recipe.id
@@ -352,6 +353,10 @@ class DetailView(ctk.CTkFrame):
             theme.primary_button(info, text="Commencer à cuisiner", image=art.icon("pot", theme.ON_ACCENT, 20),
                                  compound="left", height=52, width=0, font=theme.font(16, "bold"),
                                  command=lambda: self.app.open_kitchen(r, self.servings)).pack(anchor="w", pady=(22, 0))
+        line = cook_line(*self.app.store.cook_count(r.id)) if self.app.settings.show_cook_count else ""
+        if line:
+            ctk.CTkLabel(info, text=f" {line}", font=theme.font(13), text_color=theme.MUTED, anchor="w",
+                         image=art.icon("check", theme.MUTED, 14), compound="left").pack(anchor="w", pady=(10, 0))
 
     # ---------------------------------------------------------- ingredients
     def _build_ingredients(self, r: Recipe) -> None:

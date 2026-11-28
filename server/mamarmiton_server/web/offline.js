@@ -46,7 +46,7 @@ export const loadMe = () => quiet(() => run("kv", "readonly", (s) => s.get("me")
 export const saveMe = (me) => quiet(() => run("kv", "readwrite", (s) => s.put(me, "me")), null);
 
 // ------------------------------------------------------------------- outbox
-// op: {uid, user, op: "put"|"delete"|"fav", id, recipe?, base?, value?}
+// op: {uid, user, op: "put"|"delete"|"fav"|"cook"|"uncook", id, recipe?, base?, value?, cook?, at?}
 export const outboxList = (username) => quiet(() => run("outbox", "readonly", (s) => s.index("user").getAll(username)), []);
 export const outboxAdd = (op) => run("outbox", "readwrite", (s) => s.add(op));
 export const outboxPut = (op) => run("outbox", "readwrite", (s) => s.put(op));

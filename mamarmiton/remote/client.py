@@ -216,6 +216,13 @@ class ApiClient:
     def set_favorite(self, recipe_id: str, value: bool) -> None:
         self._request("PUT" if value else "DELETE", f"/recipes/{recipe_id}/favorite")
 
+    def add_cook(self, recipe_id: str, cook_id: str) -> dict:
+        """I finished this recipe in kitchen mode (same ``cook_id`` again counts once). ``{count, last}``."""
+        return self._request("PUT", f"/recipes/{recipe_id}/cooks/{cook_id}")
+
+    def remove_cook(self, recipe_id: str, cook_id: str) -> dict:
+        return self._request("DELETE", f"/recipes/{recipe_id}/cooks/{cook_id}")
+
     def set_hidden(self, recipe_id: str, value: bool) -> None:
         """Take a recipe shared with me off my list (``True``) or put it back (``False``)."""
         self._request("PUT" if value else "DELETE", f"/recipes/{recipe_id}/hidden")
