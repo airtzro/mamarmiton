@@ -2,6 +2,8 @@
 
 [![tests](https://github.com/airtzro/mamarmiton/actions/workflows/tests.yml/badge.svg)](https://github.com/airtzro/mamarmiton/actions/workflows/tests.yml)
 
+> **The desktop app is abandoned (2026-11-28).** Mamarmiton is now the server and its web app in [`server/`](server/). The desktop code below is kept only until it is removed. See [ROADMAP.md](ROADMAP.md).
+
 A desktop recipe book (in French), built with Python and [customtkinter](https://github.com/TomSchimansky/CustomTkinter).
 You can type recipes in by hand or import them from PDF files, photos, documents, web pages or pasted text. A small AI model runs **locally** to read them. No online AI service is ever used: when you are signed in, files can be read by your own Mamarmiton server instead.
 
