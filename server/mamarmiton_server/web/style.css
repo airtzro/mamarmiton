@@ -656,3 +656,98 @@ main { padding-bottom: 72px; }
   .shop-text { font-size: 1.05rem; }
   .shop-note { font-size: .85rem; }
 }
+
+/* ------------------------------------------------------------- the printed book (#/livre, Plus)
+   On screen: the options, then the pages as sheets of paper (always light: they show the printout).
+   In print: one sheet per page, a cover, the contents, then one recipe per page with its number. */
+.book-plus-badge { display: inline-flex; align-items: center; margin: 0; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--accent-text); background: var(--accent-soft); align-self: flex-start; }
+.btn .book-plus-badge { margin-left: auto; }
+.book-locked h1 { font-size: 1.9rem; }
+.book-view { max-width: 900px; }
+.book-toolbar h1 { font-size: 2rem; margin: 0; }
+.book-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 18px; }
+.book-fields textarea { resize: vertical; }
+.book-fields > .field:last-child { grid-column: 1 / -1; }
+.book-print-row { gap: 16px; }
+.book-status { margin: 0; font-variant-numeric: tabular-nums; }
+.book { display: flex; flex-direction: column; align-items: center; gap: 28px; margin-top: 28px; }
+
+.book-sheet { --ink: #1F1612; --ink-soft: #5E4D42; --rule: #D9CBB9; --red: #9A3B26; --paper: #FFFDF9;
+  width: 100%; max-width: 210mm; min-height: 280px; padding: 52px 60px; color: var(--ink); background: var(--paper);
+  border-radius: 4px; box-shadow: 0 2px 6px rgb(0 0 0 / .18), 0 12px 32px rgb(0 0 0 / .16); }
+.book-sheet h2, .book-sheet h3 { color: var(--ink); }
+@media (max-width: 640px) { .book-sheet { padding: 28px 22px; } }
+
+.book-cover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center;
+  aspect-ratio: 210 / 297; min-height: 0; border: 1px solid var(--rule); outline: 1px solid var(--rule); outline-offset: -14px; }
+.book-cover-logo { width: 72px; height: 72px; }
+.book-cover-title { font-family: "DM Serif Display", Georgia, serif; font-size: clamp(2rem, 6vw, 3.4rem); line-height: 1.1; margin: 0; max-width: 14em; overflow-wrap: anywhere; }
+.book-cover-dedication { max-width: 26em; margin: 0; font-style: italic; font-size: 1.15rem; color: var(--ink-soft); white-space: pre-line; }
+.book-cover-meta { margin: 0; padding-top: 16px; border-top: 1px solid var(--rule); color: var(--ink-soft); font-size: .95rem; }
+
+.book-contents-title { font-size: 2.2rem; margin: 0 0 18px; }
+.book-contents-chapter { break-inside: avoid-page; }
+.book-contents-chapter + .book-contents-chapter { margin-top: 20px; }
+.book-contents-chapter h3 { margin: 0 0 6px; font-size: 1.35rem; color: var(--red); }
+.book-contents ol { list-style: none; margin: 0; padding: 0; }
+.book-contents a { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; color: inherit; text-decoration: none; }
+.book-contents a:hover .book-contents-name { text-decoration: underline; }
+.book-contents-dots { flex: 1; min-width: 20px; border-bottom: 1px dotted var(--ink-soft); transform: translateY(-4px); }
+.book-contents-num { color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.book-recipe-head { padding-bottom: 14px; border-bottom: 2px solid var(--ink); }
+.book-kicker { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: .85rem; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--red); }
+.book-num { padding: 1px 8px; border: 1px solid currentColor; border-radius: 999px; letter-spacing: 0; }
+.book-recipe-title { margin: 0; font-size: clamp(1.8rem, 4.5vw, 2.6rem); line-height: 1.1; overflow-wrap: anywhere; }
+.book-facts { display: flex; flex-wrap: wrap; gap: 4px 26px; margin: 12px 0 0; }
+.book-fact { display: flex; gap: 6px; align-items: baseline; }
+.book-fact dt { font-size: .85rem; color: var(--ink-soft); }
+.book-fact dd { margin: 0; font-weight: 700; }
+.book-photo { margin: 18px 0 0; }
+.book-photo-img { display: block; width: 100%; max-height: 300px; object-fit: cover; border-radius: 4px; }
+.book-recipe-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 32px; margin-top: 22px; }
+@media (max-width: 640px) { .book-recipe-body { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+.book-recipe-body h3, .book-note h3 { margin: 0 0 8px; font-size: 1.25rem; }
+.book-ingredients ul { list-style: none; margin: 0; padding: 0; }
+.book-ingredients li { padding: 5px 0; border-bottom: 1px dotted var(--rule); break-inside: avoid; }
+.book-qty { font-weight: 700; margin-right: 6px; }
+.book-steps ol { list-style: none; margin: 0; padding: 0; counter-reset: book-step; }
+.book-steps li { position: relative; padding: 0 0 12px 38px; line-height: 1.5; counter-increment: book-step; break-inside: avoid; }
+.book-steps li::before { content: counter(book-step); position: absolute; left: 0; top: 0; width: 26px; height: 26px; display: grid; place-items: center;
+  font-size: .85rem; font-weight: 700; color: var(--paper); background: var(--red); border-radius: 50%; }
+.book-empty { color: var(--ink-soft); margin: 0; }
+.book-note { margin-top: 22px; padding: 12px 16px; background: #F6EEDF; border-left: 4px solid #C9A04A; border-radius: 0 4px 4px 0; break-inside: avoid; }
+.book-note h3 { font-size: 1.1rem; }
+.book-note p { margin: 0; white-space: pre-line; }
+.book-recipe-foot { margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--rule); color: var(--ink-soft); font-size: .95rem; }
+.book-recipe-foot p { margin: 0; overflow-wrap: anywhere; }
+.book-credit { font-family: "DM Serif Display", Georgia, serif; font-size: 1.05rem; }
+
+/* page numbers on the contents and recipe pages, none on the cover (browsers without margin boxes just skip them) */
+@page book-cover { margin: 14mm; }
+@page book { @bottom-center { content: counter(page); font-size: 9pt; color: #5E4D42; } }
+@media print {
+  .book-toolbar { display: none !important; }
+  .book { display: block; margin: 0; }
+  .book-sheet { page: book; max-width: none; min-height: 0; padding: 0; border-radius: 0; break-before: page; }
+  .book-sheet:first-child { break-before: auto; }
+  .book-cover { page: book-cover; aspect-ratio: auto; height: 268mm; border: .4mm solid #D9CBB9 !important; outline: .3mm solid #D9CBB9; outline-offset: -4mm; }
+  .book-cover-title { font-size: 34pt; }
+  .book-cover-dedication { font-size: 13pt; }
+  .book-contents-title { font-size: 24pt; }
+  .book-recipe-title { font-size: 24pt; }
+  .book-recipe-head { border-bottom: .5mm solid #000 !important; }
+  .book-photo-img { max-height: 75mm; }
+  .book-recipe-body { grid-template-columns: 62mm minmax(0, 1fr); gap: 9mm; }
+  .book-sheet h3 { break-after: avoid; }
+  /* a little colour survives the black-and-white rule above; a grey-only printer gives dark grey */
+  .book-sheet .book-kicker, .book-sheet .book-contents-chapter h3 { color: #9A3B26 !important; }
+  .book-sheet .book-steps li::before { color: #fff !important; background: #9A3B26 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .book-sheet .book-note { background: #F6EEDF !important; border-left: 1.2mm solid #C9A04A !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .book-sheet .book-ingredients li, .book-sheet .book-recipe-foot { border-color: #D9CBB9 !important; }
+  .book-sheet .book-contents-dots { border-color: #8F7A64 !important; }
+  .book-sheet .book-contents-num, .book-sheet .book-fact dt, .book-sheet .book-cover-meta,
+  .book-sheet .book-cover-dedication, .book-sheet .book-recipe-foot { color: #5E4D42 !important; }
+}

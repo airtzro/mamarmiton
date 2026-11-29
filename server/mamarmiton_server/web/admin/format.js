@@ -30,6 +30,9 @@ export const EVENT_LABELS = {
   backup_import: "Importer une sauvegarde",
   install_help: "Aide « installer l'application »",
   install_done: "Application installée",
+  book_open: "Ouvrir le livre de recettes (Plus)",
+  book_export: "Imprimer le livre de recettes (Plus)",
+  book_locked: "Livre de recettes demandé sans l'offre Plus",
 };
 
 export const eventLabel = (event) => EVENT_LABELS[event] || event;

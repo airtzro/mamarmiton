@@ -155,6 +155,16 @@ def test_javascript_unit_tests():
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-2000:]
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_every_web_script_parses():
+    """The DOM modules are not imported by the unit tests: a typo in one would only show as a blank page."""
+    scripts = sorted([*WEB_DIR.glob("*.js"), *WEB_DIR.glob("admin/*.js")])
+    assert scripts
+    for script in scripts:
+        result = subprocess.run(["node", "--check", str(script)], capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0, f"{script.name}: {result.stderr[-1500:]}"
+
+
 def test_page_and_version_carry_the_same_web_build(client):
     build = web_build()
     assert len(build) == 12

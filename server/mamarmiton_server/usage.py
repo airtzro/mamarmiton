@@ -20,6 +20,7 @@ EVENTS = (
     "kitchen_open", "kitchen_finish", "timer_start", "shopping_add", "shopping_open", "shopping_copy_or_print", "shopping_aisle_change",
     "tag_filter", "tag_add", "share_create", "sync_conflict_shown", "update_banner_click",
     "backup_export", "backup_import", "install_help", "install_done",
+    "book_open", "book_export", "book_locked",
 )
 ACTIVE = "active"  # one per device and day: how many devices were used that day
 ALLOWED = frozenset(EVENTS) | {ACTIVE}

@@ -8,6 +8,7 @@ import { hasOpenDialog, initTheme, isDark, setBanner, setOffline, toast, toggleT
 import { renderLogin } from "./login.js";
 import { renderHome } from "./home.js";
 import { renderDetail } from "./detail.js";
+import { renderBook } from "./bookview.js";
 import { inCookMode, leaveCookMode } from "./kitchen.js";
 import { activeTimers } from "./timer-tray.js";
 import { WAITING_TEXT, watchForUpdates } from "./freshness.js";
@@ -208,6 +209,9 @@ function route() {
   } else if (kind === "courses") {
     view = renderCourses(main);
     view.kind = "courses";
+  } else if (kind === "livre") {
+    view = renderBook(main);
+    view.kind = "book";
   } else if (kind === "nouvelle") {
     view = renderEditor(main, null, { done: (rid) => { location.hash = `#/r/${rid}`; }, cancel: () => { location.hash = "#/"; },
       draft: takePendingDraft() });
@@ -255,7 +259,7 @@ async function refresh() {
 function afterChange(changed) {
   if (!view || !changed || !changed.size) return;
   if (view.kind === "home") view.update();
-  else if (view.kind === "courses") view.update();
+  else if (view.kind === "courses" || view.kind === "book") view.update();
   else if (view.kind === "detail" && changed.has(view.id) && !hasOpenDialog()) view.update();
 }
 window.addEventListener("mamarmiton:data", () => view && view.kind === "home" && view.update());

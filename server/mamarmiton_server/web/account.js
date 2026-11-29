@@ -9,6 +9,7 @@ import { TEXT_SIZES, applyTextSize, textSize } from "./textsize.js";
 import { setShowCooks, showCooks } from "./cooks.js";
 import { isInstalled, openInstallDialog } from "./install-ui.js";
 import { legalLinks } from "./terms-ui.js";
+import { canPrintBook } from "./printbook.js";
 
 function field(label, input) {
   const id = `a-${Math.random().toString(36).slice(2, 8)}`;
@@ -81,8 +82,8 @@ export function openReportDialog() {
   });
 }
 
-/** "Mes recettes": download a backup of my book, or add the recipes of a backup file. */
-function backupSection() {
+/** "Mes recettes": print my book (Plus), download a backup of it, or add the recipes of a backup file. */
+function backupSection(close) {
   const message = h("p", { class: "form-error", role: "alert" });
   const say = (err) => { message.textContent = err.offline ? OFFLINE_MESSAGE : err.message; };
   const download = h("button", { class: "btn btn-secondary btn-big", type: "button" }, icon("download", 20), "Télécharger une sauvegarde");
@@ -116,8 +117,14 @@ function backupSection() {
       } catch (err) { say(err); }
     });
   });
+  // the book page itself explains the Plus plan to someone who does not have it
+  const plus = canPrintBook(state.me);
+  const printBook = h("a", { class: "btn btn-secondary btn-big", href: "#/livre", onClick: close },
+    icon("book", 20), h("span", { text: "Imprimer mon livre de recettes" }),
+    plus ? null : h("span", { class: "book-plus-badge", text: "Plus" }));
   return h("div", { class: "stack" },
     h("h3", { class: "serif", text: "Mes recettes" }),
+    printBook,
     h("p", { class: "muted", text: "Si vous aviez Mamarmiton sur ordinateur, choisissez le fichier « recette.json » de votre dossier Mamarmiton." }),
     download, upload, picker, message);
 }
@@ -172,7 +179,7 @@ export function openAccountDialog({ onSignOut, onDeleted }) {
           h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: reportForm }, icon("pencil", 20), "Signaler un problème"),
           isInstalled() ? null : h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: () => { close(); openInstallDialog(); } },
             icon("phone", 20), "Installer l'application"),
-          sizes, cooksPref, backupSection(), privacy, signOut,
+          sizes, cooksPref, backupSection(close), privacy, signOut,
           h("div", { class: "stack account-legal" },
             h("h3", { class: "serif", text: "Informations légales" }),
             legalLinks(),
