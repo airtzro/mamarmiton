@@ -193,3 +193,20 @@ def test_daily_purge_runs_at_most_once_a_day(settings):
     clock[0] += 24 * 3600
     assert purge(conn) is not None
     conn.close()
+
+
+def test_every_web_folder_is_packaged():
+    """The Docker image installs the package, so a web/ folder missing from package-data is
+    absent in production (the legal pages were 404 on the NAS while the tests, which run from
+    the source tree, passed)."""
+    import tomllib
+    from pathlib import Path, PurePosixPath
+
+    root = Path(__file__).resolve().parents[1]
+    globs = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))[
+        "tool"]["setuptools"]["package-data"]["mamarmiton_server"]
+    packaged = {str(PurePosixPath(g).parent) for g in globs}
+    pkg = root / "mamarmiton_server"
+    folders = {f.parent.relative_to(pkg).as_posix() for f in (pkg / "web").rglob("*")
+               if f.is_file() and "__pycache__" not in f.parts}
+    assert folders <= packaged, f"add to package-data: {sorted(folders - packaged)}"
