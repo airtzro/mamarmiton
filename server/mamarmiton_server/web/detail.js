@@ -7,6 +7,7 @@ import { formatMinutes } from "./search.js";
 import { actionMenu, busy, confirmDialog, openDialog, toast } from "./ui.js";
 import { cover, dishClass, toggleFavorite } from "./home.js";
 import { openShareDialog } from "./share.js";
+import { sharedPeople, sharedWithAll, sharedWithText } from "./sharedwith.js";
 import { openKitchen } from "./kitchen.js";
 import { timerButtons } from "./timer-tray.js";
 import { addRecipeToShopping, servingsInList } from "./courses.js";
@@ -70,6 +71,22 @@ export function renderDetail(main, id, { onEdit, onGone, onChange }) {
   if (recipe) hit("recipe_open");  // once per opening, not per redraw
   const checked = new Set();   // ticked ingredients and finished steps (not saved)
   const done = new Set();
+  // who can see this recipe (owner only): asked once per opening and again when the share dialog closes
+  let shares = null;
+  let sharedLine = null;
+  const fillShared = () => {
+    if (!sharedLine || !recipe) return;
+    const people = sharedPeople(shares, recipe.id);
+    sharedLine.hidden = !people.length;
+    const text = sharedLine.querySelector("span");
+    text.textContent = sharedWithText(people);
+    sharedLine.title = people.length > 3 ? sharedWithAll(people) : "";
+  };
+  const loadShares = () => api.shares()
+    .then((s) => { shares = s; if (sharedLine?.isConnected) fillShared(); })
+    .catch(() => {});  // offline: no line, the rest of the page works
+  const share = () => openShareDialog({ recipe, onClose: loadShares });
+  if (recipe?.access === "owner") loadShares();
 
   function draw() {
     recipe = getRecipe(id);
@@ -101,7 +118,7 @@ export function renderDetail(main, id, { onEdit, onGone, onChange }) {
     const photoInput = h("input", { type: "file", accept: "image/*", multiple: true, class: "sr-only", tabindex: "-1", "aria-hidden": "true" });
     const owner = recipe.access === "owner";
     const more = actionMenu({ items: [
-      owner ? { icon: "share", text: "Partager", onClick: () => openShareDialog({ recipe }) } : null,
+      owner ? { icon: "share", text: "Partager", onClick: share } : null,
       recipe.can_copy ? { icon: "copy", text: "Créer une variante", onClick: (e, button) => variant(button) } : null,
       { icon: "print", text: "Imprimer / PDF", onClick: () => { hit("pdf_export"); window.print(); } },
       editable ? { icon: "camera", text: "Ajouter une photo", onClick: () => photoInput.click() } : null,
@@ -272,13 +289,18 @@ export function renderDetail(main, id, { onEdit, onGone, onChange }) {
     let credit = creditLine(recipe);
     if (recipe.access !== "owner" && credit === `Recette de ${displayName(recipe.owner)}`) credit = "";
     const signature = credit ? h("p", { class: "credit serif", text: `— ${credit}` }) : null;
+    sharedLine = owner
+      ? h("button", { class: "btn btn-link shared-with", type: "button", hidden: true, onClick: share },
+        icon("share", 16), h("span"))
+      : null;
+    fillShared();
     const dates = h("p", { class: "hint", text: [recipe.cree_le && `Créée le ${when(recipe.cree_le)}`,
       recipe.modifie_le && `modifiée le ${when(recipe.modifie_le)}`].filter(Boolean).join(" · ") });
 
     clear(main).append(h("div", { class: "container detail" },
       h("div", { class: "detail-bar" }, back, topActions),
       hero,
-      h("div", { class: "detail-body" }, ingredients, h("div", { class: "stack" }, steps, notes, h("div", {}, signature, dates)))));
+      h("div", { class: "detail-body" }, ingredients, h("div", { class: "stack" }, steps, notes, h("div", {}, signature, dates, sharedLine)))));
   }
   draw();
   return { update: draw };

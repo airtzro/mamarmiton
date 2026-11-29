@@ -170,3 +170,12 @@ def test_web_build_changes_when_a_web_file_changes(tmp_path):
     assert web_build(web) == before  # stable between two starts of the same deploy
     (web / "app.js").write_text((web / "app.js").read_text(encoding="utf-8") + "\n// changed", encoding="utf-8")
     assert web_build(web) != before
+
+
+def test_server_version_is_one_number_everywhere():
+    """The admin panel shows ``__version__``: it must be the one in pyproject.toml (it once stayed 0.1.0)."""
+    import tomllib
+    from mamarmiton_server import __version__
+    meta = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
+    assert __version__ == meta["project"]["version"]
+    assert int(__version__.split(".")[0]) >= 5

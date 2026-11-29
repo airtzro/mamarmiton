@@ -18,12 +18,12 @@ const rights = (level) => [level === "edit", level !== "read"];  // [can_edit, c
 
 /**
  * Share dialog. `recipe` = a recipe I own (share just that one) or null (share my whole book,
- * and manage the books other people shared with me).
+ * and manage the books other people shared with me). `onClose` runs when it closes.
  */
-export function openShareDialog({ recipe }) {
+export function openShareDialog({ recipe, onClose }) {
   const isBook = !recipe;
   openDialog({
-    title: isBook ? "Partager mon carnet" : `Partager « ${recipe.nom} »`, wide: true,
+    title: isBook ? "Partager mon carnet" : `Partager « ${recipe.nom} »`, wide: true, onClose,
     build: () => {
       const body = h("div", { class: "stack" });
       let current = null;  // result of GET /shares

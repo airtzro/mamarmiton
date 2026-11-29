@@ -293,6 +293,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
 .hero-info h1 { font-size: clamp(2.1rem, 5.5vw, 3.3rem); line-height: 1.06; text-wrap: balance; overflow-wrap: anywhere; }
 .hero-kind { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: -8px; }
 .credit { color: var(--muted); font-style: italic; font-size: 1.05rem; margin: 0 0 2px; }
+.shared-with { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; padding: 2px 0; color: var(--muted); font-size: .95rem; text-decoration: none; text-align: left; }
+.shared-with span { text-decoration: underline; text-underline-offset: 3px; }
 .owner-note { display: flex; gap: 8px; align-items: center; background: var(--accent-soft); padding: 10px 14px; border-radius: 10px; font-weight: 700; }
 .facts { display: flex; flex-wrap: wrap; gap: 12px 36px; }
 .fact dt { font-size: 1rem; color: var(--muted); }
