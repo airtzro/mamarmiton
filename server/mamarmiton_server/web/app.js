@@ -24,6 +24,7 @@ const root = document.getElementById("root");
 let view = null;       // {update()} of the screen showing
 let main = null;
 let topbar = null;
+let accountLabel = null;  // the name and plan shown on the account button
 let importBtn = null;
 let timer = null;
 let lastSync = 0;
@@ -161,6 +162,18 @@ async function start(user) {
 }
 
 // ------------------------------------------------------------------- shell
+// the plan names, as the server stores them (tier) and shows them
+const TIER_NAMES = { base: "Base", plus: "Plus" };
+
+// top-right account button: the name, and under it the plan ("Base" or "Plus")
+function paintAccount() {
+  if (!accountLabel || !state.me) return;
+  const plan = TIER_NAMES[state.me.tier];
+  clear(accountLabel).append(
+    h("span", { class: "account-name", text: state.me.display_name || state.me.username }),
+    ...(plan ? [h("span", { class: "account-tier", text: plan })] : []));
+}
+
 function buildShell() {
   const themeBtn = h("button", { class: "btn btn-icon btn-topbar", type: "button", "aria-label": "Changer entre thème clair et sombre" });
   const paintTheme = () => { clear(themeBtn).append(icon(isDark() ? "sun" : "moon", 22)); };
@@ -176,7 +189,8 @@ function buildShell() {
       h("a", { class: "btn btn-topbar", href: "#/courses", "aria-label": "Courses" }, icon("cart", 22), h("span", { class: "btn-label", text: "Courses" })),
       themeBtn,
       h("button", { class: "btn btn-topbar", type: "button", "aria-label": "Mon compte", onClick: () => openAccountDialog({ onSignOut: signOut, onDeleted: accountDeleted }) },
-        icon("user", 22), h("span", { class: "btn-label", text: state.me.display_name || state.me.username }))));
+        icon("user", 22), accountLabel = h("span", { class: "btn-label account-label" }))));
+  paintAccount();
   main = h("main", { id: "main", tabindex: "-1" });
   // bottom-right, where websites put their help button
   const report = h("button", { class: "report-fab", type: "button", "aria-label": "Signaler un problème", title: "Signaler un problème",
@@ -278,7 +292,9 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
     // a known user on this device opens at once; the server is asked in the background
     const known = await store.loadMe();
     if (known && known.username) {
-      void api.me().then((user) => { if (loggedIn && user.username === known.username) state.me = user; }).catch(() => {});
+      void api.me().then((user) => {
+        if (loggedIn && user.username === known.username) { state.me = user; paintAccount(); }
+      }).catch(() => {});
       await start(known);
       return;
     }

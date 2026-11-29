@@ -79,6 +79,10 @@ main:focus { outline: none; }  /* focused by code on every page change, for scre
 .brand img { border-radius: 8px; }
 .topbar :focus-visible { outline-color: #FFD9C7; }
 .topbar-actions { display: flex; align-items: center; gap: 6px; }
+/* the account button: name on the first line, plan under it */
+.account-label { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; text-align: left; }
+.account-name { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-tier { font-size: .8rem; font-weight: 600; opacity: .85; }
 @media (max-width: 520px) { .brand span { display: none; } .topbar .btn-label { display: none; } }
 @media (max-width: 520px) { .topbar .btn-accent .btn-label { display: none; } }
 /* icon-only buttons on a phone: 48 px each, so six fit at 360 px and the logo never gets squeezed out */
