@@ -1,0 +1,114 @@
+[
+  {
+    "id": "gateau-pdf-two-columns",
+    "note": "Real PDF text (two-column layout, step numbers on their own lines). Oven temperature 180 °C must not become a time.",
+    "text": "GÂTEAU AU CHOCOLAT\nIngrédients :\n200 g de 1 sachet de\n125 g de beurre 4 oeufs 200 g de sucre 100 g de farine\nchocolat levure\nUstensiles :\n2 cuillères en\n2 saladiers 1 couteau 1 moule 1 verre doseur 1 micro-ondes 1 four\nbois\nPréparation :\n1 Casse le chocolat en petits morceaux dans un\nsaladier.\nCoupe le beurre en petits dés et ajoute-le au\n2\nchocolat.\nFais fondre au micro-ondes.\n3 Dans un saladier, mélange les oeufs et le\nsucre. Puis ajoute la farine et la levure.\n4 Verse le chocolat et le beurre fondus dans la\npréparation et mélange.\n5\nBeurre le moule et verses-y le mélange.\n6\nFais cuire à 180°C pendant 25 minutes.\nlejournaldunemaitresse.eklablog.fr",
+    "gold": {
+      "nom": "Gâteau au chocolat",
+      "temps": 0,
+      "temps_cuisson": 25,
+      "type_plat": ["Dessert"],
+      "type_cuisson": ["Four"],
+      "ingredients": [
+        {"nom": "chocolat", "qty": "200"},
+        {"nom": "beurre", "qty": "125"},
+        {"nom": "sucre", "qty": "200"},
+        {"nom": "oeuf", "qty": "4"},
+        {"nom": "farine", "qty": "100"},
+        {"nom": "levure", "qty": null}
+      ],
+      "etapes": ["casse le chocolat", "coupe le beurre", "mélange les oeufs", "verse le chocolat", "beurre le moule", "fais cuire"]
+    }
+  },
+  {
+    "id": "tarte-prose",
+    "note": "Recipe written as prose, not as sections. Time and servings are in the sentences.",
+    "text": "Tarte aux pommes pour 6 personnes. Il vous faudra 1 pâte brisée, 5 pommes, 80 g de sucre, 2 oeufs et 20 cl de crème fraîche. Préparez pendant 15 minutes, puis faites cuire 35 minutes à 200 degrés. Épluchez les pommes, coupez-les en quartiers et disposez-les sur la pâte. Battez les oeufs avec le sucre et la crème, versez sur les pommes, puis enfournez.",
+    "gold": {
+      "nom": "Tarte aux pommes",
+      "temps": 15,
+      "temps_cuisson": 35,
+      "pour": 6,
+      "type_plat": ["Dessert"],
+      "type_cuisson": ["Four"],
+      "ingredients": [
+        {"nom": "pâte brisée", "qty": "1"},
+        {"nom": "pomme", "qty": "5"},
+        {"nom": "sucre", "qty": "80"},
+        {"nom": "oeuf", "qty": "2"},
+        {"nom": "crème", "qty": "20"}
+      ],
+      "etapes": ["épluchez les pommes", "battez les oeufs"]
+    }
+  },
+  {
+    "id": "soupe-ocr-noisy",
+    "note": "OCR-style text: abbreviations (pers., Prep., Cuis.), a typo-free but unevenly spaced list, numbered steps.",
+    "text": "SOUPE DE POTIRON\nPour 4 pers. Prep. 20 min Cuis. 45 min\nIngrédients\n1 potiron (1,2 kg)\n2 oignons\n50 cl de bouillon de volaille\n10 cl de crème liquide\nSel, poivre\nPréparation\n1. Épluchez le potiron et coupez-le en morceaux.\n2. Faites revenir les oignons émincés dans un peu d'huile.\n3. Ajoutez le potiron et le bouillon, laissez cuire 45 min.\n4. Mixez, ajoutez la crème, salez et poivrez.",
+    "gold": {
+      "nom": "Soupe de potiron",
+      "temps": 20,
+      "temps_cuisson": 45,
+      "pour": 4,
+      "type_plat": ["Entrée", "Plat"],
+      "type_cuisson": ["Casserole"],
+      "ingredients": [
+        {"nom": "potiron", "qty": "1,2"},
+        {"nom": "oignon", "qty": "2"},
+        {"nom": "bouillon", "qty": "50"},
+        {"nom": "crème", "qty": "10"}
+      ],
+      "etapes": ["épluchez le potiron", "faites revenir", "ajoutez le potiron", "mixez"]
+    }
+  },
+  {
+    "id": "gateau-one-line-ingredients",
+    "note": "Ingredients and quantities all on one line, with the sachet of baking powder that is easy to lose.",
+    "text": "Cake au citron. Ingrédients : 3 oeufs, 250 g de farine, 1 sachet de levure chimique, 125 g de sucre, 125 ml d'huile, 1 citron non traité, 1 pincée de sel. Mélangez les oeufs et le sucre. Ajoutez la farine, la levure et le sel. Versez l'huile et le jus du citron puis râpez le zeste. Versez dans un moule et enfournez à 180 °C pendant 45 minutes.",
+    "gold": {
+      "nom": "Cake au citron",
+      "temps_cuisson": 45,
+      "type_plat": ["Dessert"],
+      "type_cuisson": ["Four"],
+      "ingredients": [
+        {"nom": "oeuf", "qty": "3"},
+        {"nom": "farine", "qty": "250"},
+        {"nom": "levure", "qty": "1"},
+        {"nom": "sucre", "qty": "125"},
+        {"nom": "huile", "qty": "125"},
+        {"nom": "citron", "qty": "1"}
+      ],
+      "etapes": ["mélangez les oeufs", "ajoutez la farine", "versez l'huile"]
+    }
+  },
+  {
+    "id": "non-recipe",
+    "note": "Not a recipe at all. The right answer is no recipe: the code must fall back to the rule-based reader, not invent one.",
+    "text": "Le conseil municipal se réunira jeudi prochain à 18 h en salle des fêtes pour discuter du budget 2027. L'ordre du jour est disponible à l'accueil de la mairie. Les habitants peuvent poser leurs questions par écrit jusqu'à mardi.",
+    "gold": {"not_a_recipe": true}
+  },
+  {
+    "id": "long-stew",
+    "note": "Long recipe (about 2,000 characters): checks that the model keeps every ingredient and step and does not stop early.",
+    "text": "BOEUF BOURGUIGNON\nPour 6 personnes\nPréparation : 30 min\nCuisson : 3 h\nIngrédients\n1,2 kg de paleron de bœuf\n200 g de lardons fumés\n2 oignons\n3 carottes\n2 gousses d'ail\n50 cl de vin rouge de Bourgogne\n30 cl de bouillon de bœuf\n2 cuillères à soupe de farine\n2 cuillères à soupe d'huile\n200 g de champignons de Paris\n1 bouquet garni\nSel et poivre\nPréparation\n1. Coupez la viande en gros cubes et salez-la. Faites-la revenir dans l'huile avec les lardons, puis réservez.\n2. Dans la même cocotte, faites dorer les oignons et les carottes émincés.\n3. Saupoudrez de farine, mélangez, puis remettez la viande.\n4. Versez le vin et le bouillon, ajoutez l'ail écrasé et le bouquet garni. Portez à frémissement.\n5. Couvrez et laissez mijoter à feu doux pendant 3 heures.\n6. Faites revenir les champignons à part dans un peu de beurre pendant 5 minutes.\n7. Ajoutez les champignons dans la cocotte 20 minutes avant la fin de la cuisson.\n8. Rectifiez l'assaisonnement et servez bien chaud avec des pommes de terre vapeur.",
+    "gold": {
+      "nom": "Boeuf bourguignon",
+      "temps": 30,
+      "temps_cuisson": 180,
+      "pour": 6,
+      "type_plat": ["Plat"],
+      "type_cuisson": ["Casserole"],
+      "ingredients": [
+        {"nom": "boeuf", "qty": "1,2"},
+        {"nom": "lardon", "qty": "200"},
+        {"nom": "oignon", "qty": "2"},
+        {"nom": "carotte", "qty": "3"},
+        {"nom": "ail", "qty": "2"},
+        {"nom": "vin", "qty": "50"},
+        {"nom": "bouillon", "qty": "30"},
+        {"nom": "champignon", "qty": "200"}
+      ],
+      "etapes": ["coupez la viande", "dans la même cocotte", "saupoudrez de farine", "versez le vin", "couvrez et laissez mijoter", "faites revenir les champignons", "ajoutez les champignons", "rectifiez l'assaisonnement"]
+    }
+  }
+]
