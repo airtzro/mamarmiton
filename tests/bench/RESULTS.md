@@ -11,6 +11,12 @@ a non-recipe text, and a long beef stew. Score = checks passed / checks, on the 
 | Qwen2.5 1.5B Q4_0, revised code (this change) | 96% | 59 s |
 | Qwen3 4B Q4_K_M, revised code (this change) | 99% | 118 s |
 
+Translation (English recipe, answer must be in French): **not working yet**. Both models keep the
+source language (the 1.5B scores 47% on it, the 4B 21%). French recipes are unaffected, so the
+"always write in French" line stays in the prompt, but it is not a fix. Fixing it would need a
+different approach (for example a translation step, or a model that handles it), which is not
+worth it for French family recipes.
+
 What changed in the code, and why it helps:
 - greedy decoding (temperature 0) and no repeat penalty: copying names and numbers no longer fights the sampler;
 - the answer is forced into the recipe schema (llama.cpp grammar): valid keys, integers, allowed types;

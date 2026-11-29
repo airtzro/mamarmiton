@@ -82,6 +82,27 @@
     }
   },
   {
+    "id": "english-recipe",
+    "note": "English text: the answer must be in French (the grounding check must not reject translated names).",
+    "text": "Chocolate cake. Serves 6. Prep 15 min, bake 30 min at 180 °C. Ingredients: 200 g dark chocolate, 150 g butter, 150 g sugar, 3 eggs, 100 g flour, 1 teaspoon baking powder. Method: 1. Melt the chocolate and butter together. 2. Beat the eggs with the sugar. 3. Fold in the flour and baking powder. 4. Pour into a greased tin and bake for 30 minutes.",
+    "gold": {
+      "nom": "Gâteau au chocolat",
+      "temps": 15,
+      "temps_cuisson": 30,
+      "pour": 6,
+      "type_plat": ["Dessert"],
+      "type_cuisson": ["Four"],
+      "ingredients": [
+        {"nom": "chocolat", "qty": "200"},
+        {"nom": "beurre", "qty": "150"},
+        {"nom": "sucre", "qty": "150"},
+        {"nom": "oeuf", "qty": "3"},
+        {"nom": "farine", "qty": "100"}
+      ],
+      "etapes": ["fondre", "oeufs", "farine"]
+    }
+  },
+  {
     "id": "non-recipe",
     "note": "Not a recipe at all. The right answer is no recipe: the code must fall back to the rule-based reader, not invent one.",
     "text": "Le conseil municipal se réunira jeudi prochain à 18 h en salle des fêtes pour discuter du budget 2027. L'ordre du jour est disponible à l'accueil de la mairie. Les habitants peuvent poser leurs questions par écrit jusqu'à mardi.",
