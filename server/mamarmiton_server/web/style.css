@@ -594,6 +594,9 @@ main { padding-bottom: 72px; }
    Everything that only makes sense on a screen goes; the text size setting does not apply. */
 @page { size: A4; margin: 16mm 18mm; }
 @media print {
+  /* paper is white whatever the screen theme: the dark theme's color-scheme would otherwise paint the page black behind the black text */
+  :root, :root[data-theme] { color-scheme: light !important; }
+  html, body { background: #fff !important; }
   html, html[data-text-size] { font-size: 11pt !important; }
   * { color: #000 !important; background: transparent !important; box-shadow: none !important; text-shadow: none !important; border-color: #888 !important; }
   body { font-size: 1rem; line-height: 1.45; min-height: 0; }
