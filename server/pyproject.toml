@@ -1,6 +1,6 @@
 [project]
 name = "mamarmiton-server"
-version = "5.0.0"
+version = "5.0.1"
 description = "Serveur Mamarmiton : comptes, carnets de recettes personnels et partage"
 requires-python = ">=3.11"
 # also needs the shared core package `mamarmiton` (recipe model, quantities, importers),
