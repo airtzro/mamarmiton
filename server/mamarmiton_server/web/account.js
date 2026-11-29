@@ -8,6 +8,7 @@ import { buildReport } from "./diagnostics.js";
 import { TEXT_SIZES, applyTextSize, textSize } from "./textsize.js";
 import { setShowCooks, showCooks } from "./cooks.js";
 import { isInstalled, openInstallDialog } from "./install-ui.js";
+import { legalLinks } from "./terms-ui.js";
 
 function field(label, input) {
   const id = `a-${Math.random().toString(36).slice(2, 8)}`;
@@ -121,8 +122,8 @@ function backupSection() {
     download, upload, picker, message);
 }
 
-/** "Mon compte": change password, invitation (admin), sign out. */
-export function openAccountDialog({ onSignOut }) {
+/** "Mon compte": change password, invitation (admin), sign out, delete the account. */
+export function openAccountDialog({ onSignOut, onDeleted }) {
   openDialog({
     title: "Mon compte",
     build: (close) => {
@@ -171,7 +172,46 @@ export function openAccountDialog({ onSignOut }) {
           h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: reportForm }, icon("pencil", 20), "Signaler un problème"),
           isInstalled() ? null : h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: () => { close(); openInstallDialog(); } },
             icon("phone", 20), "Installer l'application"),
-          sizes, cooksPref, backupSection(), privacy, signOut);
+          sizes, cooksPref, backupSection(), privacy, signOut,
+          h("div", { class: "stack account-legal" },
+            h("h3", { class: "serif", text: "Informations légales" }),
+            legalLinks(),
+            h("button", { class: "btn btn-danger", type: "button", onClick: deleteForm }, icon("trash", 20), "Supprimer mon compte")));
+      }
+
+      function deleteForm() {
+        const password = h("input", { type: "password", autocomplete: "current-password", required: true });
+        const error = h("p", { class: "form-error", role: "alert" });
+        const remove = h("button", { class: "btn btn-danger-solid", type: "submit", text: "Supprimer définitivement mon compte" });
+        const form = h("form", { class: "stack", novalidate: true },
+          h("h3", { class: "serif", text: "Supprimer mon compte" }),
+          h("p", { text: "Votre compte sera supprimé pour de bon, avec toutes vos recettes, leurs photos, vos favoris, "
+            + "votre liste de courses et vos partages. Les personnes avec qui vous partagiez des recettes ne les verront plus." }),
+          h("p", { text: "Les variantes que d'autres ont faites de vos recettes leur restent, avec votre prénom en crédit. "
+            + "Les sauvegardes du serveur sont effacées d'elles-mêmes au bout de quelques semaines." }),
+          h("p", { class: "muted", text: "Pour garder vos recettes, téléchargez d'abord une sauvegarde (plus haut, dans « Mes recettes »)." }),
+          field("Votre mot de passe, pour confirmer", password),
+          showPasswordToggle(password),
+          error,
+          h("div", { class: "row end wrap" }, h("button", { class: "btn btn-secondary", type: "button", onClick: home, text: "Retour" }), remove));
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          error.textContent = "";
+          if (!password.value) { error.textContent = "Entrez votre mot de passe."; password.focus(); return; }
+          await busy(remove, async () => {
+            try {
+              await api.deleteAccount(password.value);
+            } catch (err) {
+              error.textContent = err.offline ? "Pas de connexion pour le moment. Réessayez plus tard." : err.message;
+              password.value = "";
+              return;
+            }
+            close();
+            onDeleted();
+          });
+        });
+        clear(body).append(form);
+        password.focus();
       }
 
       function reportForm() { buildReportForm(body, { back: home, backText: "Retour", sent: home }); }

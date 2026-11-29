@@ -23,7 +23,7 @@ from typing import Annotated, Any, Callable, Literal
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from mamarmiton_server import __version__, db, security, shopping, tiers, usage
+from mamarmiton_server import __version__, accounts, db, security, shopping, tiers, usage
 from mamarmiton_server.config import Settings
 
 PREFIX = "/admin/api"
@@ -364,21 +364,9 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
             raise _error(422, "Le nom d'utilisateur tapé ne correspond pas.")
         if target["id"] == admin["id"]:
             raise _error(409, "Vous ne pouvez pas supprimer votre propre compte.")
-        with db.transaction(conn):
-            recipe_ids = [r[0] for r in conn.execute("SELECT id FROM recipes WHERE owner_id = ?", (target["id"],))]
-            n_recipes = conn.execute("SELECT COUNT(*) FROM recipes WHERE owner_id = ? AND deleted = 0",
-                                     (target["id"],)).fetchone()[0]
-            # devices of people it shared with must learn that these recipes are gone
-            db.next_seq(conn)
-            conn.execute("DELETE FROM users WHERE id = ?", (target["id"],))  # cascades: recipes, photos rows, shares…
-        removed_photos = 0
-        for rid in recipe_ids:
-            folder = settings.images_dir / rid
-            if folder.is_dir() and folder.parent == settings.images_dir:
-                removed_photos += sum(1 for p in folder.iterdir() if p.is_file())
-                shutil.rmtree(folder, ignore_errors=True)
+        removed = accounts.delete_account(conn, settings, target["id"])
         limiter.clear_user(target["username"])
-        return {"username": target["username"], "recipes": n_recipes, "photos": removed_photos}
+        return {"username": target["username"], **removed}
 
     # ----------------------------------------------------------- invites
     @app.get(f"{PREFIX}/invites")

@@ -1,6 +1,7 @@
 import { api, token } from "./api.js";
 import { h, clear } from "./dom.js";
 import { busy, showPasswordToggle } from "./ui.js";
+import { legalLinks, termsCheckbox } from "./terms-ui.js";
 
 const deviceName = () => "Navigateur web";
 
@@ -22,7 +23,8 @@ export function renderLogin(root, { message = "", onDone }) {
       h("img", { src: "/app/icon.svg", alt: "", width: 72, height: 72, class: "login-logo" }),
       h("h1", { class: "serif", text: "Mamarmiton" }),
       h("p", { class: "muted", text: "Le carnet de recettes de la famille" })),
-    card);
+    card,
+    legalLinks("legal-links login-legal"));
   clear(root).append(wrap);
   document.title = "Connexion · Mamarmiton";
 
@@ -37,6 +39,7 @@ export function renderLogin(root, { message = "", onDone }) {
     const invite = h("input", { type: "text", name: "invite", autocomplete: "off", autocapitalize: "characters",
       spellcheck: "false", required: true });
     const confirm = h("input", { type: "password", name: "confirm", autocomplete: "new-password", required: true });
+    const terms = termsCheckbox("register-terms");
     const submit = h("button", { class: "btn btn-primary btn-big", type: "submit",
       text: mode === "login" ? "Se connecter" : "Créer mon compte" });
 
@@ -50,6 +53,7 @@ export function renderLogin(root, { message = "", onDone }) {
       field("Mot de passe", password),
       mode === "register" ? field("Mot de passe (encore une fois)", confirm) : null,
       mode === "register" ? showPasswordToggle(password, confirm) : showPasswordToggle(password),
+      mode === "register" ? terms.label : null,
       error,
       submit,
       h("button", { class: "btn btn-link", type: "button",
@@ -63,13 +67,18 @@ export function renderLogin(root, { message = "", onDone }) {
       if (mode === "register") {
         if (!invite.value.trim()) { error.textContent = "Entrez le code d'invitation."; return; }
         if (password.value !== confirm.value) { error.textContent = "Les deux mots de passe ne sont pas identiques."; return; }
+        if (!terms.box.checked) {
+          error.textContent = "Cochez la case pour accepter les conditions d'utilisation et la politique de confidentialité.";
+          terms.box.focus();
+          return;
+        }
       }
       await busy(submit, async () => {
         try {
           const result = mode === "login"
             ? await api.login(username.value.trim(), password.value, deviceName())
             : await api.register({ username: username.value.trim(), password: password.value, device: deviceName(),
-              invite: invite.value.trim(), display_name: display.value.trim() });
+              invite: invite.value.trim(), display_name: display.value.trim(), accept_terms: terms.box.checked });
           token.set(result.token);
           onDone(result.user);
         } catch (e) {

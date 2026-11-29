@@ -256,7 +256,7 @@ def test_invites_list_revoke_and_cleanup(client, admin_headers, maman, settings)
     used = next(i for i in invites if i["status"] == "used")
     assert client.delete(f"/admin/api/invites/{used['id']}", headers=admin_headers).status_code == 409
     assert client.delete(f"/admin/api/invites/{by_note['tante Marie']['id']}", headers=admin_headers).status_code == 204
-    r = client.post("/auth/register", json={"invite": code, "username": "marie", "password": PASSWORD})
+    r = client.post("/auth/register", json={"invite": code, "username": "marie", "password": PASSWORD, "accept_terms": True})
     assert r.status_code == 403  # the revoked code no longer works
     assert client.post("/admin/api/invites/cleanup", headers=admin_headers).json() == {"deleted": 1}
     assert client.delete("/admin/api/invites/zz", headers=admin_headers).status_code == 404

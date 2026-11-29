@@ -120,7 +120,7 @@ def test_per_ip_failures_counted_once():
 
 def test_invite_guessing_has_its_own_limit(client, settings):
     register(client, settings, "maman")
-    guess = {"invite": "WRONG-CODE", "username": "eve", "password": PASSWORD}
+    guess = {"invite": "WRONG-CODE", "username": "eve", "password": PASSWORD, "accept_terms": True}
     for _ in range(3):  # login_attempts=3 in the test settings
         assert client.post("/auth/register", json=guess).status_code == 403
     assert client.post("/auth/register", json=guess).status_code == 429

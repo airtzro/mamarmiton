@@ -269,6 +269,13 @@ def _m9_shopping_on_server(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX aisle_moves_day ON aisle_moves(day)")
 
 
+def _m10_terms_acceptance(conn: sqlite3.Connection) -> None:
+    """Which version of the conditions of use and privacy policy each person accepted, and when
+    (see legal.TERMS_VERSION). Accounts created before this have NULL: the web app asks them once."""
+    conn.execute("ALTER TABLE users ADD COLUMN terms_version TEXT")
+    conn.execute("ALTER TABLE users ADD COLUMN terms_accepted_at TEXT")
+
+
 # Ordered, append-only: (version, function(conn)). Never edit or reorder a released migration.
 # A migration runs inside the transaction that also bumps ``user_version``: just execute SQL,
 # never commit. See "Schema migrations" in server/README.md.
@@ -282,6 +289,7 @@ MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (7, _m7_cooks),
     (8, _m8_invite_tier),
     (9, _m9_shopping_on_server),
+    (10, _m10_terms_acceptance),
 ]
 
 

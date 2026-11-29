@@ -95,6 +95,9 @@ export const api = {
   logout: () => request("POST", "/auth/logout"),
   me: () => json(request("GET", "/me")),
   changePassword: (old_password, new_password) => request("POST", "/me/password", { json: { old_password, new_password } }),
+  acceptTerms: (version) => json(request("POST", "/me/terms", { json: { version } })),
+  /** "Supprimer mon compte": everything goes, for good. Returns {recipes, photos}. */
+  deleteAccount: (password) => json(request("POST", "/me/delete", { json: { password } })),
   users: () => json(request("GET", "/users")),
   sendUsage: (days, aisle_moves = []) => request("POST", "/usage", { json: { client: CLIENT_HEADER, days, aisle_moves } }),
   getShopping: () => json(request("GET", "/shopping")),

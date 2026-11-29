@@ -17,6 +17,7 @@ import { openAccountDialog, openReportDialog } from "./account.js";
 import { forgetImportStatus, importStatus, loadImportStatus, openImportDialog } from "./importer.js";
 import { initTextSize } from "./textsize.js";
 import { setPendingDraft, takePendingDraft } from "./importlogic.js";
+import { askForTermsIfNeeded } from "./terms-ui.js";
 
 const root = document.getElementById("root");
 let view = null;       // {update()} of the screen showing
@@ -26,6 +27,7 @@ let importBtn = null;
 let timer = null;
 let lastSync = 0;
 let loggedIn = false;
+let termsChecked = false;  // the server confirmed this person accepted the current conditions
 
 initTheme();
 initTextSize();
@@ -82,6 +84,7 @@ function forgetPhotosOnDevice() {
 
 function showLogin(message = "") {
   loggedIn = false;
+  termsChecked = false;
   clearInterval(timer);
   token.clear();
   resetState();
@@ -97,6 +100,25 @@ function showLogin(message = "") {
 
 watchErrors();
 const sendUsage = () => void flushUsage((days, moves) => api.sendUsage(days, moves));  // silent; at most every 5 minutes
+
+// accounts made before the conditions existed, or after they changed, are asked once (offline: later)
+function checkTerms() {
+  if (!loggedIn || termsChecked) return;
+  const who = state.me && state.me.username;
+  void api.me().then((me) => {
+    if (!loggedIn || !state.me || state.me.username !== who) return;
+    askForTermsIfNeeded(me, {
+      onSignOut: () => { void signOut(); },
+      onAccepted: () => { termsChecked = true; },
+    });
+    if (me.terms_version === me.terms_current || !me.terms_current) termsChecked = true;
+  }).catch(() => { /* offline: asked at the next refresh */ });
+}
+
+async function accountDeleted() {
+  await signOut();
+  toast("Votre compte a été supprimé.", "ok");
+}
 
 async function signOut() {
   const name = state.me && state.me.username;
@@ -128,6 +150,7 @@ async function start(user) {
     if (!e.offline) toast(e.message, "error");
   }
   lastSync = Date.now();
+  checkTerms();
   sendUsage();
   void syncShopping();   // the same list on every device (sends what this device changed offline)
   clearInterval(timer);
@@ -151,7 +174,7 @@ function buildShell() {
         title: "Importer une recette (photo, fichier ou texte)", onClick: openImport }, icon("scan", 22), h("span", { class: "btn-label", text: "Importer" })),
       h("a", { class: "btn btn-topbar", href: "#/courses", "aria-label": "Courses" }, icon("cart", 22), h("span", { class: "btn-label", text: "Courses" })),
       themeBtn,
-      h("button", { class: "btn btn-topbar", type: "button", "aria-label": "Mon compte", onClick: () => openAccountDialog({ onSignOut: signOut }) },
+      h("button", { class: "btn btn-topbar", type: "button", "aria-label": "Mon compte", onClick: () => openAccountDialog({ onSignOut: signOut, onDeleted: accountDeleted }) },
         icon("user", 22), h("span", { class: "btn-label", text: state.me.display_name || state.me.username }))));
   main = h("main", { id: "main", tabindex: "-1" });
   // bottom-right, where websites put their help button
@@ -222,6 +245,7 @@ async function refresh() {
   try {
     const changed = await sync();
     afterChange(changed);
+    checkTerms();
     sendUsage();
     void syncShopping();
     checkImport();  // asked again only while the last try had no connection

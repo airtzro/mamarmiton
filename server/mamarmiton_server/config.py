@@ -45,6 +45,15 @@ class Settings:
     # the GGUF file of the local model; empty = <data dir>/models/<config.LLM_MODEL_FILENAME>
     import_model_path: str = field(default_factory=lambda: os.environ.get("MAMARMITON_IMPORT_MODEL_PATH", "").strip())
 
+    # who publishes the site, shown on /mentions-legales, /confidentialite and /cgu (see legal.py).
+    # Kept out of the code (the repository is public): set them in .env on the server.
+    legal_name: str = field(default_factory=lambda: os.environ.get("MAMARMITON_LEGAL_NAME", "").strip())
+    legal_address: str = field(default_factory=lambda: os.environ.get("MAMARMITON_LEGAL_ADDRESS", "").strip())
+    legal_phone: str = field(default_factory=lambda: os.environ.get("MAMARMITON_LEGAL_PHONE", "").strip())
+    legal_email: str = field(default_factory=lambda: os.environ.get("MAMARMITON_LEGAL_EMAIL", "").strip())
+    site_url: str = field(default_factory=lambda: (
+        os.environ.get("MAMARMITON_SITE_URL", "").strip() or "https://mamarmiton.duckdns.org:51820"))
+
     @property
     def import_model_file(self) -> Path:
         if self.import_model_path:

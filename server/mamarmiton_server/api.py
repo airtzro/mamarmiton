@@ -33,7 +33,8 @@ from pydantic import BaseModel, Field
 
 from mamarmiton.models import Recipe
 from mamarmiton.redact import redact
-from mamarmiton_server import __version__, admin, db, images, importer, portable, security, shopping, tiers, usage
+from mamarmiton_server import (__version__, accounts, admin, db, images, importer, legal, portable, security, shopping,
+                               tiers, usage)
 from mamarmiton_server.config import Settings
 
 log = logging.getLogger(__name__)
@@ -50,6 +51,7 @@ MAX_RECIPES_PER_USER = 5000
 MAX_IMPORT_PHOTOS = 1000  # decoded under the write lock; cap the work one import can impose
 INVITE_KEY = "invite:"  # limiter key for invite-code guesses (":" cannot be in a username)
 
+TERMS_REQUIRED_MSG = "Vous devez accepter les conditions d'utilisation et la politique de confidentialité."
 NO_VARIANT_MSG = "La personne qui vous a partagé cette recette ne permet pas d'en faire des variantes."
 
 
@@ -188,6 +190,16 @@ class Credentials(BaseModel):
 class Registration(Credentials):
     invite: str = Field(max_length=64)
     display_name: str = Field(default="", max_length=60)
+    # the box "J'ai lu et j'accepte les conditions d'utilisation et la politique de confidentialité"
+    accept_terms: bool = False
+
+
+class TermsAcceptance(BaseModel):
+    version: str = Field(max_length=32)  # the legal.TERMS_VERSION the person was shown
+
+
+class AccountDeletion(BaseModel):
+    password: str = Field(max_length=security.MAX_PASSWORD)
 
 
 class PasswordChange(BaseModel):
@@ -345,6 +357,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.limiter = limiter
     usage_limiter = usage.BatchLimiter()
     app.state.usage_limiter = usage_limiter
+    purge = legal.DailyPurge()  # old problem reports and usage counters, at most once a day
+    app.state.purge = purge
+    startup_conn = db.connect(settings.db_path)
+    try:
+        purge(startup_conn)
+    finally:
+        startup_conn.close()
     app.add_middleware(BodyLimitMiddleware, settings=settings)
     app.add_middleware(MinVersionMiddleware, settings=settings)
     app.add_middleware(SecurityHeadersMiddleware)
@@ -545,7 +564,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return Response(code, media_type=WEB_TYPES[".js"], headers={
                 **WEB_COMMON_HEADERS, "Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
         path = _web_file(asset_path)
-        if path is None:
+        # the legal pages are served filled in at /cgu etc., never as their raw template
+        if path is None or (path.parent == legal.LEGAL_DIR.resolve() and path.suffix.lower() == ".html"):
             raise _error(404, "Page introuvable.")
         media_type = WEB_TYPES[path.suffix.lower()]
         # code and pages are re-checked on every visit so updates reach phones;
@@ -562,6 +582,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     admin.register(app, settings, limiter, Conn, Admin, client_ip)
 
+    # the legal pages: plain documents, readable without an account (linked from the login screen)
+    def legal_page(name: str):
+        def page() -> Response:
+            html = legal.render(name, settings)
+            if html is None:
+                raise _error(404, "Page introuvable.")
+            return Response(html, media_type="text/html; charset=utf-8", headers=WEB_PAGE_HEADERS)
+        page.__name__ = f"legal_{name.replace('-', '_')}"
+        return page
+
+    for name in legal.LEGAL_PAGES:
+        app.add_api_route(f"/{name}", legal_page(name), methods=["GET", "HEAD"], include_in_schema=False)
+
     # --------------------------------------------------------------- misc
     @app.get("/health")
     def health() -> dict:
@@ -577,6 +610,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         now = db.now()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=settings.token_idle_days)).isoformat(timespec="microseconds")
         conn.execute("DELETE FROM sessions WHERE last_used < ?", (cutoff,))  # tokens nobody will use again
+        purge(conn)
         conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?)",
                      (security.sha256(token), user_id, device.strip()[:100], now, now))
         return token
@@ -594,6 +628,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         problem = security.password_problem(body.password, username)
         if problem:
             raise _error(422, problem)
+        if not body.accept_terms:
+            raise _error(422, TERMS_REQUIRED_MSG)
         code_hash = security.sha256(security.normalize_invite(body.invite))
         password_hash = security.hash_password(body.password)
         with db.transaction(conn):
@@ -605,14 +641,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
                 raise _error(409, "Ce nom d'utilisateur est déjà pris.")
             user_id = conn.execute(
-                "INSERT INTO users (username, display_name, password_hash, is_admin, created_at, tier) "
-                "VALUES (?, ?, ?, 0, ?, ?)",
+                "INSERT INTO users (username, display_name, password_hash, is_admin, created_at, tier, "
+                "terms_version, terms_accepted_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?)",
                 (username, body.display_name.strip() or username, password_hash, db.now(),
-                 invite["tier"] if invite["tier"] in tiers.TIERS else tiers.DEFAULT_TIER)).lastrowid
+                 invite["tier"] if invite["tier"] in tiers.TIERS else tiers.DEFAULT_TIER,
+                 legal.TERMS_VERSION, db.now())).lastrowid
             conn.execute("UPDATE invites SET used_by = ? WHERE code_hash = ?", (user_id, code_hash))
             token = _open_session(conn, user_id, body.device)
         return {"token": token, "user": {"username": username, "display_name": body.display_name.strip() or username,
-                                         "is_admin": False}}
+                                         "is_admin": False, **terms_of(legal.TERMS_VERSION)}}
 
     @app.post("/auth/login")
     def login(body: Credentials, request: Request, conn: Conn) -> dict:
@@ -632,17 +669,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                          (security.hash_password(body.password), user["id"]))
         token = _open_session(conn, user["id"], body.device)
         return {"token": token, "user": {"username": user["username"], "display_name": user["display_name"],
-                                         "is_admin": bool(user["is_admin"])}}
+                                         "is_admin": bool(user["is_admin"]), **terms_of(user["terms_version"])}}
 
     @app.post("/auth/logout", status_code=204)
     def logout(session: Session, conn: Conn) -> Response:
         conn.execute("DELETE FROM sessions WHERE token_hash = ?", (session["token_hash"],))
         return Response(status_code=204)
 
+    def terms_of(accepted: str | None) -> dict:
+        """What the web app needs to know whether to ask the person to accept the current terms."""
+        return {"terms_version": accepted, "terms_current": legal.TERMS_VERSION}
+
     @app.get("/me")
     def me(user: Session, conn: Conn) -> dict:
         return {"username": user["username"], "display_name": user["display_name"], "is_admin": bool(user["is_admin"]),
-                **tiers.summary(conn, user["id"])}
+                **tiers.summary(conn, user["id"]), **terms_of(user["terms_version"])}
+
+    @app.post("/me/terms")
+    def accept_terms(body: TermsAcceptance, user: Session, conn: Conn) -> dict:
+        """The person accepted the conditions of use and privacy policy they were shown."""
+        if body.version != legal.TERMS_VERSION:
+            # the page they read is not the current one: show them the new one first
+            raise _error(409, "Les conditions ont changé entre-temps. Rechargez la page pour lire la nouvelle version.")
+        conn.execute("UPDATE users SET terms_version = ?, terms_accepted_at = ? WHERE id = ?",
+                     (legal.TERMS_VERSION, db.now(), user["id"]))
+        return terms_of(legal.TERMS_VERSION)
+
+    @app.post("/me/delete")
+    def delete_me(body: AccountDeletion, request: Request, user: Session, conn: Conn) -> dict:
+        """"Supprimer mon compte": the account with its recipes, photos, shares and everything else.
+        Asks for the password again (same limit as a password change). Cannot be undone."""
+        key = (client_ip(request), "pw:" + user["username"])
+        wait = limiter.retry_after(*key)
+        if wait:
+            raise HTTPException(429, "Trop d'essais. Réessayez plus tard.", headers={"Retry-After": str(wait)})
+        if not security.verify_password(user["password_hash"], body.password):
+            limiter.failed(*key)
+            raise _error(403, "Mot de passe incorrect.")
+        if accounts.is_last_admin(conn, user):
+            raise _error(409, "Vous êtes la seule personne qui administre ce serveur : donnez d'abord ce rôle à "
+                              "quelqu'un d'autre depuis la page d'administration.")
+        removed = accounts.delete_account(conn, settings, user["id"])
+        limiter.clear_user(user["username"])
+        log.info("Compte supprimé par son titulaire (%d recettes, %d photos)", removed["recipes"], removed["photos"])
+        return removed
 
     @app.post("/me/password", status_code=204)
     def change_password(body: PasswordChange, request: Request, user: Session, conn: Conn) -> Response:
@@ -1167,6 +1237,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         not stored. Unknown events and malformed days are skipped, never an error."""
         if not usage_limiter.allow(user["id"]):
             return {"accepted": 0, "moves": 0}  # over the hourly share: dropped quietly, the client does not retry
+        purge(conn)  # devices send every few minutes: a cheap place for the daily clean-up
         rows = usage.clean_batch(body.days)
         moves = shopping.clean_moves(body.aisle_moves)
         kind = usage.client_kind(body.client)

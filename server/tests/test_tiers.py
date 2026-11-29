@@ -117,7 +117,7 @@ def test_invite_chooses_the_new_accounts_tier(client, admin_headers, tier):
     assert r.status_code == 201 and r.json()["tier"] == tier
     listed = client.get("/admin/api/invites", headers=admin_headers).json()
     assert listed[0]["tier"] == tier
-    r = client.post("/auth/register", json={"invite": r.json()["code"], "username": "tante", "password": PASSWORD})
+    r = client.post("/auth/register", json={"invite": r.json()["code"], "username": "tante", "password": PASSWORD, "accept_terms": True})
     assert r.status_code == 201
     me = client.get("/me", headers={"Authorization": f"Bearer {r.json()['token']}"}).json()
     assert me["tier"] == tier and me["ai_allowance"] == tiers.TIERS[tier]

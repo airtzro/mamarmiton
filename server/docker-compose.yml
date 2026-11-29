@@ -4,6 +4,14 @@
 # 3. docker compose exec api python -m mamarmiton_server create-admin <your-name>
 # See server/README.md for the router and DuckDNS steps.
 
+# Every container's log is capped (3 files of 10 MB, the oldest dropped), so access logs with
+# IP addresses are not kept for ever; a redeploy recreates the containers and starts them afresh.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   api:
     build:
@@ -28,12 +36,19 @@ services:
       MAMARMITON_IMPORT_DAILY: ${IMPORT_DAILY:-40}
       MAMARMITON_IMPORT_DAILY_ALL: ${IMPORT_DAILY_ALL:-300}
       MAMARMITON_IMPORT_TIMEOUT_S: ${IMPORT_TIMEOUT_S:-240}
+      # who publishes the site, shown on /mentions-legales, /confidentialite and /cgu
+      MAMARMITON_LEGAL_NAME: ${LEGAL_NAME:-}
+      MAMARMITON_LEGAL_ADDRESS: ${LEGAL_ADDRESS:-}
+      MAMARMITON_LEGAL_PHONE: ${LEGAL_PHONE:-}
+      MAMARMITON_LEGAL_EMAIL: ${LEGAL_EMAIL:-}
+      MAMARMITON_SITE_URL: ${SITE_URL:-}
     # no "ports:": only Caddy can reach the API (it trusts Caddy's X-Forwarded-For)
     networks: [internal]
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
+    logging: *logging
 
   caddy:
     build: ./caddy
@@ -52,6 +67,7 @@ services:
       - caddy_config:/config
     networks: [internal]
     security_opt: ["no-new-privileges:true"]
+    logging: *logging
 
   # keeps <name>.duckdns.org pointing at the home's public IP
   duckdns:
@@ -62,6 +78,7 @@ services:
       TOKEN: ${DUCKDNS_TOKEN}
       TZ: ${TZ:-Europe/Paris}
       LOG_FILE: "false"
+    logging: *logging
 
 networks:
   internal:

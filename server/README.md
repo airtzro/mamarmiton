@@ -156,7 +156,7 @@ or server busy.
 | Forgotten password | `docker compose exec -it api python -m mamarmiton_server reset-password maman` (signs out all of her devices) |
 | Back up | `docker compose exec api python -m mamarmiton_server backup /data/backups` (database + photos, one `.tar.gz`); nightly job, restore drill and uptime monitoring: see [`ops/README.md`](ops/README.md) |
 | Update | `/admin` > Système > Mise à jour du serveur (see [`ops/README.md`](ops/README.md)), or by hand: `git pull && docker compose up -d --build` |
-| Logs | `docker compose logs --tail 100 api caddy` |
+| Logs | `docker compose logs --tail 100 api caddy` (rotated: 3 files of 10 MB per container, and each redeploy recreates the containers, so access logs with IP addresses do not pile up) |
 
 ## Sharing levels and recipe credit
 
@@ -251,3 +251,24 @@ a shopping-list item in another aisle. Clients have an opt-out switch, which sto
 sender's own word for it. The admin page filters by label and can change it. Read them with
 `python -m mamarmiton_server reports [--all]` (shown ones are marked read). Tokens and passwords
 are masked in the log on the client and again on the server.
+
+## Legal pages, terms and data retention
+
+`/mentions-legales`, `/confidentialite` and `/cgu` are served from `web/legal/*.html`, linked from
+the login screen and from "Mon compte". Who publishes the site is not in the repository: set
+`LEGAL_NAME`, `LEGAL_ADDRESS`, `LEGAL_PHONE`, `LEGAL_EMAIL` (and `SITE_URL`) in `.env`, then
+`docker compose up -d`. Until then the pages show "[à compléter]".
+
+Creating an account needs the box "J'ai lu et j'accepte les conditions d'utilisation et la
+politique de confidentialité" (`accept_terms` on `POST /auth/register`); the accepted version and
+time are stored on the account (`users.terms_version`, `terms_accepted_at`, migration 10). When the
+texts change in a way people must agree to again, bump `TERMS_VERSION` and `TERMS_DATE` in
+`mamarmiton_server/legal.py`: the web app then asks everyone once (`POST /me/terms`), and older
+accounts (version NULL) are asked at their next visit.
+
+People can delete their own account from "Mon compte" (`POST /me/delete` with their password; the
+last admin cannot). It removes the same things as the admin's delete.
+
+Retention, enforced by `legal.purge_old` (at start-up and at most once a day): problem reports
+12 months, anonymous usage counters and aisle corrections 25 months. Change those numbers together
+with the privacy policy.

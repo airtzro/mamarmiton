@@ -157,6 +157,15 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
 .login-logo { border-radius: 18px; }
 .login-card { width: 100%; max-width: 440px; background: var(--surface); color: var(--text); border-radius: 18px; padding: 24px; box-shadow: var(--shadow); }
 .login-card a, .login-card .btn-link { color: var(--accent-text); }
+/* the box to accept the conditions: the label wraps, so align the box with its first line */
+.terms-check { align-items: flex-start; font-weight: 400; }
+.terms-check input { margin-top: 2px; }
+/* "Mentions légales · Confidentialité · CGU" */
+.legal-links { font-size: .95rem; }
+.legal-links a { color: var(--accent-text); text-decoration: underline; display: inline-block; padding: 8px 2px; }
+.login-legal { text-align: center; }
+.login-legal a { color: var(--bar-text); }
+.account-legal { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 8px; }
 
 /* -------------------------------------------------------------- home */
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 12px 0 20px; }

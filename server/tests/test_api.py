@@ -40,7 +40,7 @@ def make_invite(settings) -> str:
 
 def register(client, settings, username) -> dict:
     r = client.post("/auth/register", json={"invite": make_invite(settings), "username": username,
-                                            "password": PASSWORD, "display_name": username.title()})
+                                            "password": PASSWORD, "display_name": username.title(), "accept_terms": True})
     assert r.status_code == 201, r.text
     return {"Authorization": f"Bearer {r.json()['token']}"}
 
@@ -65,13 +65,13 @@ def jpeg_bytes(size=(64, 48)) -> bytes:
 
 # --------------------------------------------------------------------- auth
 def test_register_needs_valid_invite(client):
-    r = client.post("/auth/register", json={"invite": "AAAA-BBBB-CCCC-DDDD", "username": "eve", "password": PASSWORD})
+    r = client.post("/auth/register", json={"invite": "AAAA-BBBB-CCCC-DDDD", "username": "eve", "password": PASSWORD, "accept_terms": True})
     assert r.status_code == 403
 
 
 def test_invite_is_single_use(client, settings):
     code = make_invite(settings)
-    body = {"invite": code.lower().replace("-", " "), "username": "maman", "password": PASSWORD}
+    body = {"invite": code.lower().replace("-", " "), "username": "maman", "password": PASSWORD, "accept_terms": True}
     assert client.post("/auth/register", json=body).status_code == 201  # spacing/case do not matter
     body["username"] = "other"
     assert client.post("/auth/register", json=body).status_code == 403
@@ -80,7 +80,7 @@ def test_invite_is_single_use(client, settings):
 def test_weak_password_and_bad_username_refused(client, settings):
     code = make_invite(settings)
     assert client.post("/auth/register", json={"invite": code, "username": "maman", "password": "short"}).status_code == 422
-    assert client.post("/auth/register", json={"invite": code, "username": "../x", "password": PASSWORD}).status_code == 422
+    assert client.post("/auth/register", json={"invite": code, "username": "../x", "password": PASSWORD, "accept_terms": True}).status_code == 422
 
 
 def test_login_logout(client, settings):
@@ -133,7 +133,7 @@ def test_only_admin_creates_invites(client, settings):
     r = client.post("/invites", json={"note": "soeur"}, headers=admin)
     assert r.status_code == 201
     assert client.post("/auth/register", json={"invite": r.json()["code"], "username": "soeur",
-                                               "password": PASSWORD}).status_code == 201
+                                               "password": PASSWORD, "accept_terms": True}).status_code == 201
 
 
 # ------------------------------------------------------------------ recipes
