@@ -113,14 +113,15 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
     if (tags.length > before) hit("tag_add");
     drawTags();
   }
+  // the chip buttons stay out of the Tab order, so Tab goes from field to field as in the desktop app
   function drawTags() {
-    clear(tagChips).append(...tags.map((t) => h("button", { class: "chip-btn chip-tag is-on", type: "button",
+    clear(tagChips).append(...tags.map((t) => h("button", { class: "chip-btn chip-tag is-on", type: "button", tabindex: "-1",
       "aria-label": `Retirer l'étiquette ${t}`, onClick: () => { tags = tags.filter((x) => fold(x) !== fold(t)); drawTags(); } },
     `#${t}`, icon("close", 16))));
     const typed = fold(tagInput.value);
     const have = new Set(tags.map(fold));
     const options = knownTags.filter(({ tag }) => !have.has(fold(tag)) && fold(tag).includes(typed)).slice(0, 12);
-    clear(tagSuggest).append(...options.map(({ tag }) => h("button", { class: "chip-btn chip-tag", type: "button",
+    clear(tagSuggest).append(...options.map(({ tag }) => h("button", { class: "chip-btn chip-tag", type: "button", tabindex: "-1",
       onClick: () => { tagInput.value = ""; addTags(tag); } }, icon("plus", 16), tag)));
     tagInput.disabled = tags.length >= MAX_TAGS;
   }
@@ -149,7 +150,7 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
     const name = h("input", { type: "text", "aria-label": "Ingrédient", placeholder: "ex. Farine", value: ingredient?.nom ?? "", enterkeyhint: "next" });
     const amount = h("input", { type: "text", inputmode: "decimal", "aria-label": "Quantité", placeholder: "ex. 500", value: amountText, enterkeyhint: "next" });
     const unit = h("input", { type: "text", "aria-label": "Unité", placeholder: "unité", list: "units", value: unitText, autocomplete: "off", enterkeyhint: "next" });
-    const remove = h("button", { class: "btn btn-icon btn-ghost", type: "button", "aria-label": "Retirer cet ingrédient" }, icon("close", 18));
+    const remove = h("button", { class: "btn btn-icon btn-ghost", type: "button", tabindex: "-1", "aria-label": "Retirer cet ingrédient" }, icon("close", 18));
     const row = h("div", { class: "ing-row" }, name, h("div", { class: "ing-qty" }, amount, unit), remove);
     const entry_ = { row, name, amount, unit };
     remove.addEventListener("click", () => { rows.splice(rows.indexOf(entry_), 1); row.remove(); (rows.at(-1)?.name || addBtn).focus(); });
@@ -361,5 +362,5 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
         h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: leave, text: "Annuler" }), saveBtn)));
   clear(main).append(h("div", { class: "container narrow" }, form));
   if (notice) notice.focus(); else nom.focus();  // on a phone the keyboard would hide the notice
-  return { update() {}, dirty, confirmLeave, discard() { left = true; } };
+  return { update() {}, dirty, confirmLeave, discard() { left = true; }, submit: () => form.requestSubmit() };
 }

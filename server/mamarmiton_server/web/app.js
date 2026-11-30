@@ -256,6 +256,26 @@ window.addEventListener("hashchange", async (e) => {
   }
   route();
 });
+// keyboard shortcuts, like the desktop app: Ctrl+N new recipe, Ctrl+F search, Ctrl+S save.
+// Browsers keep Ctrl+N for "new window" in a normal tab, so Alt+N does the same there.
+document.addEventListener("keydown", (e) => {
+  if (!loggedIn || !main || document.body.classList.contains("kitchen-open") || document.querySelector("dialog[open]")) return;
+  const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+  const alt = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+  if ((ctrl || alt) && e.code === "KeyN") {
+    e.preventDefault();
+    if (location.hash !== "#/nouvelle") location.hash = "#/nouvelle";
+  } else if (ctrl && e.code === "KeyF") {
+    const search = main.querySelector("#q");  // built by home.js, only there on the recipe list
+    if (!search) return;  // not on the recipe list: leave the browser's own find
+    e.preventDefault();
+    search.focus();
+    search.select();
+  } else if (ctrl && e.code === "KeyS" && view?.kind === "editor") {
+    e.preventDefault();
+    view.submit?.();
+  }
+});
 window.addEventListener("beforeunload", (e) => {
   if (view?.kind === "editor" && view.dirty?.()) e.preventDefault();  // reload / close tab
 });
