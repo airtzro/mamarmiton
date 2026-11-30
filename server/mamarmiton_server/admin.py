@@ -23,7 +23,7 @@ from typing import Annotated, Any, Callable, Literal
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from mamarmiton_server import __version__, accounts, db, security, shopping, tiers, usage
+from mamarmiton_server import __version__, accounts, adminstats, db, metrics as load, security, shopping, tiers, usage
 from mamarmiton_server.config import Settings
 
 PREFIX = "/admin/api"
@@ -169,6 +169,9 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
              Conn: Any, Admin: Any, client_ip: Callable[[Request], str]) -> None:
     """Add the /admin page and the /admin/api routes to ``app``."""
     started = time.time()
+    monitor = load.Metrics()
+    app.state.metrics = monitor
+    app.add_middleware(load.MetricsMiddleware, metrics=monitor)  # allowed: create_app has not started yet
 
     def confirm_password(request: Request, admin: sqlite3.Row, password: str) -> None:
         key = (client_ip(request), "pw:" + admin["username"])
@@ -239,6 +242,11 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
                            "text": "Aucun test de restauration depuis plus de 3 mois."})
         if disk_info and disk_info["low"]:
             alerts.append({"level": "bad", "view": "overview", "text": "Le disque des données est presque plein."})
+        verdict = load.report(monitor, settings.data_dir, settings.db_path)
+        if verdict["status"] != "normal":
+            why = ", ".join(r["text"] for r in verdict["reasons"])
+            alerts.append({"level": "bad" if verdict["status"] == "overloaded" else "warn", "view": "load",
+                           "text": f"Serveur {verdict['label'].lower()} : {why}."})
         if blocked:
             alerts.append({"level": "warn", "view": "security",
                            "text": f"{len(blocked)} blocage{'s' if len(blocked) > 1 else ''} après des mots de passe faux."})
@@ -475,6 +483,18 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
     def aisle_moves(admin: Admin, conn: Conn, days: Annotated[int, Query(ge=7, le=364)] = 56) -> dict:
         """The ingredient words people moved to another aisle: what the built-in aisle lists get wrong."""
         return shopping.moves_summary(conn, days)
+
+    # ------------------------------------------------------- statistics
+    @app.get(f"{PREFIX}/stats")
+    def stats(admin: Admin, conn: Conn, days: Annotated[int, Query(ge=adminstats.MIN_DAYS, le=adminstats.MAX_DAYS)] = 90) -> dict:
+        """Counts over time for the Statistiques graphs: no recipe content, see adminstats.py."""
+        return adminstats.summary(conn, days)
+
+    @app.get(f"{PREFIX}/metrics")
+    def server_load(admin: Admin) -> dict:
+        """How busy the server is right now and over the last hour (in memory since startup),
+        with the verdict normal / loaded / overloaded and the thresholds behind it."""
+        return load.report(monitor, settings.data_dir, settings.db_path)
 
     # ---------------------------------------------------------- security
     @app.get(f"{PREFIX}/security")

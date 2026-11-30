@@ -31,6 +31,8 @@ export const adminApi = {
   deleteReport: (id) => request("DELETE", `${A}/reports/${Number(id)}`),
   usage: (days) => json(request("GET", `${A}/usage?days=${Number(days) || 56}`)),
   aisleMoves: (days) => json(request("GET", `${A}/aisle-moves?days=${Number(days) || 56}`)),
+  stats: (days) => json(request("GET", `${A}/stats?days=${Number(days) || 90}`)),
+  metrics: () => json(request("GET", `${A}/metrics`)),
   security: () => json(request("GET", `${A}/security`)),
   unblock: (ip, username) => request("POST", `${A}/security/unblock`, { json: { ip, username } }),
   backups: () => json(request("GET", `${A}/backups`)),

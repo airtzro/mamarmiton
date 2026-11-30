@@ -8,6 +8,8 @@ import { renderUsers } from "./users.js";
 import { renderInvites } from "./invites.js";
 import { renderReports } from "./reports.js";
 import { renderUsage } from "./usage-view.js";
+import { renderStatistics } from "./statistics-view.js";
+import { renderLoad } from "./charge-view.js";
 import { renderSystem } from "./system.js";
 
 const VIEWS = [
@@ -16,11 +18,13 @@ const VIEWS = [
   { id: "invitations", label: "Invitations", icon: "plus", render: renderInvites },
   { id: "messages", label: "Messages", icon: "chef", render: renderReports },
   { id: "utilisation", label: "Utilisation", icon: "search", render: renderUsage },
+  { id: "statistiques", label: "Statistiques", icon: "star", render: renderStatistics },
+  { id: "charge", label: "Charge", icon: "clock", render: renderLoad },
   { id: "systeme", label: "Système", icon: "key", render: renderSystem },
 ];
 // overview alerts point at these
 const ALIASES = { overview: "", users: "comptes", invites: "invitations", reports: "messages",
-  usage: "utilisation", backups: "systeme", security: "systeme" };
+  usage: "utilisation", load: "charge", stats: "statistiques", backups: "systeme", security: "systeme" };
 
 const root = document.getElementById("root");
 let me = null;

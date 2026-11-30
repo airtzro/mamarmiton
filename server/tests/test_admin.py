@@ -6,12 +6,13 @@ import re
 import shutil
 import sqlite3
 import subprocess
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from mamarmiton_server import admin, db, security
+from mamarmiton_server import admin, adminstats, db, security
 from mamarmiton_server.api import WEB_DIR, create_app
 from mamarmiton_server.config import Settings
 from test_api import PASSWORD, RID, RID2, jpeg_bytes, put, register
@@ -53,7 +54,7 @@ def rows(settings, sql, *params):
 # ------------------------------------------------------------------- access
 ADMIN_ROUTES = [
     ("GET", "/admin/api/overview"), ("GET", "/admin/api/users"), ("GET", "/admin/api/invites"),
-    ("GET", "/admin/api/reports"), ("GET", "/admin/api/usage"), ("GET", "/admin/api/security"),
+    ("GET", "/admin/api/reports"), ("GET", "/admin/api/usage"), ("GET", "/admin/api/stats"), ("GET", "/admin/api/metrics"), ("GET", "/admin/api/security"),
     ("GET", "/admin/api/backups"), ("POST", "/admin/api/backups"), ("POST", "/admin/api/backups/drill"),
     ("GET", "/admin/api/users/maman/sessions"), ("POST", "/admin/api/users/maman/signout"),
     ("POST", "/admin/api/invites/cleanup"), ("POST", "/admin/api/reports/read-all"),
@@ -404,3 +405,87 @@ def test_temporary_passwords_are_unique_and_readable():
     seen = {admin.new_temporary_password() for _ in range(200)}
     assert len(seen) == 200
     assert all(not set(p) & set("01ilo") for p in seen)
+
+
+# ---------------------------------------------------------------- statistics
+def test_stats_counts_by_day_without_any_recipe_content(client, admin_headers, maman, settings):
+    today = datetime.now(timezone.utc).date()
+    put(client, maman, RID, cree_le=f"{today}T09:00:00")
+    put(client, maman, RID2, name="Tarte secrète", cree_le=f"{today - timedelta(days=2)}T09:00:00")
+    client.post(f"/recipes/{RID}/images", files={"file": ("a.jpg", jpeg_bytes(), "image/jpeg")}, headers=maman)
+    client.post("/reports", json={"message": "ça plante"}, headers=maman)
+    conn = sqlite3.connect(settings.db_path)
+    uid = conn.execute("SELECT id FROM users WHERE username = 'maman'").fetchone()[0]
+    conn.execute("INSERT INTO cooks (id, user_id, recipe_id, cooked_at) VALUES ('c1', ?, ?, ?)", (uid, RID, f"{today}T12:00:00+00:00"))
+    conn.execute("INSERT INTO usage_daily (day, client_kind, event, count) VALUES (?, 'web', 'active', 3)", (str(today),))
+    conn.execute("INSERT INTO usage_daily (day, client_kind, event, count) VALUES (?, 'web', 'url_import', 2)", (str(today),))
+    conn.execute("INSERT INTO ai_usage (user_id, month, used) VALUES (?, ?, 4)", (uid, today.strftime("%Y-%m")))
+    conn.commit()
+    conn.close()
+
+    r = client.get("/admin/api/stats?days=30", headers=admin_headers)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["days"] == 30 and d["end"] == str(today) and d["start"] == str(today - timedelta(days=29))
+    for key in ("accounts", "recipes", "cooks", "photos", "reports", "invites"):
+        assert len(d[key]["daily"]) == 30
+    assert d["accounts"]["daily"][-1] == 3 and d["accounts"]["before"] == 0
+    assert d["recipes"]["daily"][-1] == 1 and d["recipes"]["daily"][-3] == 1 and d["recipes"]["total"] == 2
+    assert d["cooks"]["daily"][-1] == 1 and d["cooks"]["people_daily"][-1] == 1
+    assert d["cooks"]["total"] == 1 and d["cooks"]["recipes_cooked"] == 1
+    assert d["cooks"]["duration"]["unknown"] == 1 and d["cooks"]["duration"]["average_s"] is None
+    assert d["photos"]["daily"][-1] == 1 and d["reports"]["daily"][-1] == 1
+    assert d["active_devices"]["web"][-1] == 3 and d["active_devices"]["desktop"] == [0] * 30
+    assert d["imports"]["url_import"][-1] == 2 and d["imports"]["pdf_import"] == [0] * 30
+    assert d["ai"]["months"][-1] == {"month": today.strftime("%Y-%m"), "used": 4, "people": 1}
+    assert len(d["ai"]["months"]) == 12
+    assert d["tiers"]["base"] + d["tiers"]["plus"] == 3
+    assert sum(b["count"] for b in d["last_activity"]["buckets"]) == 3
+    assert d["top_storage"][0]["username"] == "maman" and d["top_storage"][0]["photo_bytes"] > 0
+    assert d["top_recipes"][0]["recipes"] == 2
+    assert "Tarte" not in r.text and "Gâteau" not in r.text  # counts only
+
+
+def test_stats_period_is_validated_and_old_data_becomes_the_baseline(client, admin_headers, maman, settings):
+    assert client.get("/admin/api/stats?days=3", headers=admin_headers).status_code == 422
+    assert client.get("/admin/api/stats?days=9999", headers=admin_headers).status_code == 422
+    conn = sqlite3.connect(settings.db_path)
+    conn.execute("UPDATE users SET created_at = '2020-01-01T00:00:00+00:00' WHERE username = 'maman'")
+    conn.commit()
+    conn.close()
+    d = client.get("/admin/api/stats?days=7", headers=admin_headers).json()
+    assert d["accounts"]["before"] == 1 and sum(d["accounts"]["daily"]) == 2
+
+
+def test_stats_on_an_empty_server_is_all_zeros(client, admin_headers):
+    d = client.get("/admin/api/stats", headers=admin_headers).json()
+    assert d["days"] == 90 and sum(d["cooks"]["daily"]) == 0 and d["cooks"]["recipes_cooked"] == 0
+    assert d["recipes"]["total"] == 0 and d["top_storage"][0]["photo_bytes"] == 0
+
+
+def test_stats_uses_measured_cook_durations_when_the_column_exists(client, admin_headers, maman, settings):
+    put(client, maman, RID)
+    conn = sqlite3.connect(settings.db_path)
+    uid = conn.execute("SELECT id FROM users WHERE username = 'maman'").fetchone()[0]
+    if not any(r[1] == "duration_s" for r in conn.execute("PRAGMA table_info(cooks)")):
+        pytest.skip("cooks.duration_s (migration 12) is not in this tree")
+    conn.execute("INSERT INTO cooks (id, user_id, recipe_id, cooked_at, duration_s) VALUES ('a', ?, ?, '2026-01-01T10:00:00', 600)", (uid, RID))
+    conn.execute("INSERT INTO cooks (id, user_id, recipe_id, cooked_at, duration_s) VALUES ('b', ?, ?, '2026-01-02T10:00:00', 1800)", (uid, RID))
+    conn.execute("INSERT INTO cooks (id, user_id, recipe_id, cooked_at) VALUES ('c', ?, ?, '2026-01-03T10:00:00')", (uid, RID))
+    conn.commit()
+    conn.close()
+    dur = client.get("/admin/api/stats", headers=admin_headers).json()["cooks"]["duration"]
+    assert dur == {"known": 2, "unknown": 1, "average_s": 1200}
+
+
+def test_stats_module_stays_tolerant_without_the_duration_column(tmp_path):
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE cooks (id TEXT, user_id INT, recipe_id TEXT, cooked_at TEXT)")
+    assert adminstats._has_column(conn, "cooks", "duration_s") is False
+    assert adminstats._has_column(conn, "cooks", "cooked_at") is True
+
+
+def test_statistics_view_is_in_the_navigation():
+    main = (ADMIN_DIR / "main.js").read_text(encoding="utf-8")
+    assert 'id: "statistiques"' in main and 'id: "charge"' in main
+    assert "https://" not in "".join((ADMIN_DIR / n).read_text(encoding="utf-8") for n in ("charts.js", "chartmath.js", "charge-view.js"))
