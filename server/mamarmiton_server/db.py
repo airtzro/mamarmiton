@@ -276,6 +276,13 @@ def _m10_terms_acceptance(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE users ADD COLUMN terms_accepted_at TEXT")
 
 
+def _m11_space_extras(conn: sqlite3.Connection) -> None:
+    """Room an admin can add for one person, on top of the server-wide limits (see tiers.space):
+    more recipes in their book, and more megabytes of photos."""
+    conn.execute("ALTER TABLE users ADD COLUMN recipes_extra INTEGER NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE users ADD COLUMN storage_extra_mb INTEGER NOT NULL DEFAULT 0")
+
+
 # Ordered, append-only: (version, function(conn)). Never edit or reorder a released migration.
 # A migration runs inside the transaction that also bumps ``user_version``: just execute SQL,
 # never commit. See "Schema migrations" in server/README.md.
@@ -290,6 +297,7 @@ MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (8, _m8_invite_tier),
     (9, _m9_shopping_on_server),
     (10, _m10_terms_acceptance),
+    (11, _m11_space_extras),
 ]
 
 

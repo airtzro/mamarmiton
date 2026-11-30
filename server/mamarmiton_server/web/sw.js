@@ -18,7 +18,7 @@ const SHELL = [
   "/app/login.js", "/app/home.js", "/app/detail.js", "/app/editor.js", "/app/share.js", "/app/sharedwith.js", "/app/account.js",
   "/app/quantities.js", "/app/search.js", "/app/timers.js", "/app/timer-tray.js", "/app/kitchen.js", "/app/ingmatch.js",
   "/app/shopping.js", "/app/courses.js", "/app/usage.js", "/app/diagnostics.js", "/app/books.js",
-  "/app/importer.js", "/app/importlogic.js", "/app/backuplogic.js", "/app/textsize.js", "/app/cooks.js", "/app/freshness.js",
+  "/app/importer.js", "/app/importlogic.js", "/app/backuplogic.js", "/app/textsize.js", "/app/cooks.js", "/app/space.js", "/app/freshness.js",
   "/app/install.js", "/app/install-ui.js", "/app/terms.js", "/app/terms-ui.js",
   "/app/printbook.js", "/app/bookview.js",
   "/app/style.css", "/app/manifest.webmanifest",

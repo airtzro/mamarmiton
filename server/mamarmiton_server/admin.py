@@ -50,6 +50,8 @@ class AccountChange(BaseModel):
     is_admin: bool | None = None
     tier: Literal["base", "plus"] | None = None
     ai_extra: int | None = Field(default=None, ge=0, le=10000)  # extra AI imports per month
+    recipes_extra: int | None = Field(default=None, ge=0, le=100000)  # recipes on top of tiers.RECIPES_BASE
+    storage_extra_mb: int | None = Field(default=None, ge=0, le=1_000_000)  # photo MB on top of the server setting
     reset_ai_month: bool = False  # forget this month's AI usage
     admin_password: str = Field(default="", max_length=security.MAX_PASSWORD)
 
@@ -282,7 +284,8 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
               (SELECT i.note FROM invites i WHERE i.used_by = u.id LIMIT 1) AS invite_note
             FROM users u ORDER BY u.is_admin DESC, u.display_name COLLATE NOCASE""").fetchall()
         return [{**{k: r[k] for k in r.keys() if k != "id"}, "is_admin": bool(r["is_admin"]),
-                 "is_me": r["id"] == admin["id"], **tiers.summary(conn, r["id"])} for r in rows]
+                 "is_me": r["id"] == admin["id"], **tiers.summary(conn, r["id"]),
+                 **tiers.space(conn, r["id"], settings.max_storage_mb)} for r in rows]
 
     @app.get(f"{PREFIX}/tiers")
     def tier_list(admin: Admin) -> list[dict]:
@@ -306,11 +309,15 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
             conn.execute("UPDATE users SET tier = ? WHERE id = ?", (body.tier, target["id"]))
         if body.ai_extra is not None:
             conn.execute("UPDATE users SET ai_extra = ? WHERE id = ?", (body.ai_extra, target["id"]))
+        if body.recipes_extra is not None:
+            conn.execute("UPDATE users SET recipes_extra = ? WHERE id = ?", (body.recipes_extra, target["id"]))
+        if body.storage_extra_mb is not None:
+            conn.execute("UPDATE users SET storage_extra_mb = ? WHERE id = ?", (body.storage_extra_mb, target["id"]))
         if body.reset_ai_month:
             conn.execute("DELETE FROM ai_usage WHERE user_id = ? AND month = ?", (target["id"], tiers.month()))
         row = account(conn, username)
         return {"username": row["username"], "display_name": row["display_name"], "is_admin": bool(row["is_admin"]),
-                **tiers.summary(conn, row["id"])}
+                **tiers.summary(conn, row["id"]), **tiers.space(conn, row["id"], settings.max_storage_mb)}
 
     @app.get(f"{PREFIX}/users/{{username}}/sessions")
     def sessions(username: str, request: Request, admin: Admin, conn: Conn) -> list[dict]:

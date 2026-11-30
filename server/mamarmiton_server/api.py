@@ -47,7 +47,7 @@ MAX_NOTES = 20000
 MAX_ITEMS = 300
 MAX_NUMBER = 1_000_000  # minutes / servings
 MAX_JSON_BODY = 2 * 1024 * 1024  # a maximal recipe is well under 2 MB
-MAX_RECIPES_PER_USER = 5000
+MAX_RECIPES_PER_USER = tiers.RECIPES_BASE  # before what an admin adds for one person
 MAX_IMPORT_PHOTOS = 1000  # decoded under the write lock; cap the work one import can impose
 INVITE_KEY = "invite:"  # limiter key for invite-code guesses (":" cannot be in a username)
 
@@ -318,6 +318,16 @@ WEB_CSP = ("default-src 'self'; img-src 'self' blob: data:; script-src 'self'; s
            "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 WEB_PAGE_HEADERS = {**WEB_COMMON_HEADERS, "Content-Security-Policy": WEB_CSP, "Cache-Control": "no-cache",
                     "X-Frame-Options": "DENY"}
+
+
+def too_many_recipes(conn: sqlite3.Connection, user_id: int) -> bool:
+    """True when this person's book is full (the server-wide limit plus what an admin added)."""
+    return tiers.recipes_used(conn, user_id) >= tiers.recipe_limit(conn, user_id, MAX_RECIPES_PER_USER)
+
+
+def full_book_message(conn: sqlite3.Connection, user_id: int) -> str:
+    limit = tiers.recipe_limit(conn, user_id, MAX_RECIPES_PER_USER)
+    return f"Votre livre est plein ({limit} recettes). Demandez plus de place à la personne qui s'occupe de Mamarmiton."
 
 
 def web_build(root: Path = WEB_DIR) -> str:
@@ -683,7 +693,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/me")
     def me(user: Session, conn: Conn) -> dict:
         return {"username": user["username"], "display_name": user["display_name"], "is_admin": bool(user["is_admin"]),
-                **tiers.summary(conn, user["id"]), **terms_of(user["terms_version"])}
+                **tiers.summary(conn, user["id"]), **tiers.space(conn, user["id"], settings.max_storage_mb, MAX_RECIPES_PER_USER),
+                **terms_of(user["terms_version"])}
 
     @app.post("/me/terms")
     def accept_terms(body: TermsAcceptance, user: Session, conn: Conn) -> dict:
@@ -794,9 +805,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if row is None or (row["deleted"] and row["owner_id"] == uid):
                 if body.base_version is not None and row is None:
                     raise _error(404, "Recette introuvable (supprimée ?).")
-                if row is None and conn.execute("SELECT COUNT(*) FROM recipes WHERE owner_id = ? AND deleted = 0",
-                                                (uid,)).fetchone()[0] >= MAX_RECIPES_PER_USER:
-                    raise _error(409, "Trop de recettes dans ce livre.")
+                if row is None and too_many_recipes(conn, uid):
+                    raise _error(409, full_book_message(conn, uid))
                 version = (row["version"] + 1) if row else 1
                 if row is not None and body.variant_of is None:
                     # a deleted recipe of mine coming back (undo): it keeps its credit
@@ -831,9 +841,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         new_id = secrets.token_hex(16)
         with db.transaction(conn):
             source, _ = load_recipe(conn, uid, recipe_id)
-            if conn.execute("SELECT COUNT(*) FROM recipes WHERE owner_id = ? AND deleted = 0",
-                            (uid,)).fetchone()[0] >= MAX_RECIPES_PER_USER:
-                raise _error(409, "Trop de recettes dans ce livre.")
+            if too_many_recipes(conn, uid):
+                raise _error(409, full_book_message(conn, uid))
             data = json.loads(source["data"])
             data.update(id=new_id, nom=f"{data.get('nom', '')} (variante)"[:200],
                         cree_le=datetime.now().isoformat(timespec="seconds"), modifie_le="")
@@ -935,10 +944,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             count = conn.execute("SELECT COUNT(*) FROM images WHERE recipe_id = ?", (recipe_id,)).fetchone()[0]
             if count >= settings.max_images_per_recipe:
                 raise _error(409, f"Maximum {settings.max_images_per_recipe} photos par recette.")
-            used = conn.execute("SELECT COALESCE(SUM(i.size), 0) FROM images i JOIN recipes r ON r.id = i.recipe_id "
-                                "WHERE r.owner_id = ?", (user["id"],)).fetchone()[0]
-            if used + len(data) > settings.max_storage_mb * 1024 * 1024:
-                raise _error(413, f"Espace de stockage plein ({settings.max_storage_mb} Mo). Supprimez des photos.")
+            quota = tiers.storage_limit(conn, user["id"], settings.max_storage_mb)
+            if tiers.storage_used(conn, user["id"]) + len(data) > quota:
+                raise _error(413, f"Espace de stockage plein ({quota // tiers.MB} Mo). Supprimez des photos.")
             tmp = folder / f".{filename}.tmp"
             tmp.write_bytes(data)
             tmp.replace(folder / filename)
@@ -1037,13 +1045,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         written: list[Path] = []
         try:
             with db.transaction(conn):
-                if len(items) > 2 * MAX_RECIPES_PER_USER:
+                max_recipes = tiers.recipe_limit(conn, uid, MAX_RECIPES_PER_USER)
+                if len(items) > 2 * max_recipes:
                     raise _error(413, "Cette sauvegarde contient trop de recettes.")
-                count = conn.execute("SELECT COUNT(*) FROM recipes WHERE owner_id = ? AND deleted = 0",
-                                     (uid,)).fetchone()[0]
-                used = conn.execute("SELECT COALESCE(SUM(i.size), 0) FROM images i JOIN recipes r "
-                                    "ON r.id = i.recipe_id WHERE r.owner_id = ?", (uid,)).fetchone()[0]
-                quota = settings.max_storage_mb * 1024 * 1024
+                count = tiers.recipes_used(conn, uid)
+                used = tiers.storage_used(conn, uid)
+                quota = tiers.storage_limit(conn, uid, settings.max_storage_mb)
                 seen: set[str] = set()
                 for item in items:
                     try:
@@ -1070,8 +1077,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         version, credit = 1, credit_for_new(conn, user, None)
                     seen.add(new_id)
                     count += 1
-                    if count > MAX_RECIPES_PER_USER:
-                        raise _error(409, "Trop de recettes dans ce livre.")
+                    if count > max_recipes:
+                        raise _error(409, full_book_message(conn, uid))
                     insert_recipe(conn, new_id, uid, data, version, credit)
                     added += 1
                     if parsed.favori:

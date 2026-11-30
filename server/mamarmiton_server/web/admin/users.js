@@ -26,8 +26,10 @@ export async function renderUsers(main, ctx) {
           user.invite_note ? h("span", { class: "hint", text: `invité·e : « ${user.invite_note} »` }) : null))),
     h("td", { "data-label": "Formule" }, pill(user.tier === "plus" ? "Plus" : "Base", user.tier === "plus" ? "accent" : "muted"),
       h("div", { class: "hint", text: user.ai_allowance ? `IA : ${user.ai_used} / ${user.ai_allowance} ce mois` : "sans IA" })),
-    h("td", { "data-label": "Recettes", text: String(user.recipes) }),
-    h("td", { "data-label": "Photos", text: user.photos ? `${user.photos} (${bytes(user.photo_bytes)})` : "0" }),
+    h("td", { "data-label": "Recettes" }, h("span", { text: String(user.recipes) }),
+      user.recipes_limit ? h("div", { class: "hint", text: `sur ${user.recipes_limit}` }) : null),
+    h("td", { "data-label": "Photos" }, h("span", { text: user.photos ? `${user.photos} (${bytes(user.photo_bytes)})` : "0" }),
+      user.storage_limit ? h("div", { class: "hint", text: `sur ${bytes(user.storage_limit)}` }) : null),
     h("td", { "data-label": "Appareils", text: String(user.devices) }),
     h("td", { "data-label": "Vu", title: user.last_seen ? dateTime(user.last_seen) : "" , text: user.last_seen ? ago(user.last_seen) : "jamais" }),
     h("td", { "data-label": "Partages", text: `${user.shares_given} donnés · ${user.shares_received} reçus` }),
@@ -123,6 +125,44 @@ function manage(user, reload) {
         toast("Compteur remis à zéro.", "ok");
       });
 
+      // room on top of the server-wide limits: more recipes, more photo storage
+      const recipesExtra = h("input", { type: "number", min: 0, max: 100000, step: 1, value: String(user.recipes_extra || 0) });
+      const storageExtra = h("input", { type: "number", min: 0, max: 1000000, step: 1, value: String(user.storage_extra_mb || 0) });
+      const spaceLine = h("p", { class: "hint" });
+      const showSpace = (u) => {
+        spaceLine.textContent = `Recettes : ${u.recipes_used} sur ${u.recipes_limit}. `
+          + `Photos : ${bytes(u.storage_used)} sur ${bytes(u.storage_limit)}.`;
+      };
+      showSpace(user);
+      // quick buttons add to the field and save at once
+      const bump = (input, form, n) => () => {
+        input.value = String((parseInt(input.value, 10) || 0) + n);
+        form.requestSubmit();
+      };
+      const quick = (label, onClick) => h("button", { class: "btn btn-ghost btn-small", type: "button", text: label, onClick });
+      const saveSpace = h("button", { class: "btn btn-secondary", type: "submit", text: "Enregistrer" });
+      const spaceForm = h("form", { class: "stack" },
+        h("div", { class: "row wrap align-end" },
+          h("div", { class: "grow" }, field("Recettes en plus", recipesExtra)),
+          h("div", { class: "grow" }, field("Stockage photos en plus (Mo)", storageExtra)), saveSpace),
+        h("div", { class: "row wrap" },
+          quick("+100 recettes", () => bump(recipesExtra, spaceForm, 100)()),
+          quick("+500 Mo", () => bump(storageExtra, spaceForm, 500)()), quick("+1 Go", () => bump(storageExtra, spaceForm, 1024)())));
+      spaceForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        busy(saveSpace, async () => {
+          try {
+            const r = await adminApi.changeUser(user.username, {
+              recipes_extra: Math.max(0, parseInt(recipesExtra.value, 10) || 0),
+              storage_extra_mb: Math.max(0, parseInt(storageExtra.value, 10) || 0),
+            });
+            changed = true;
+            showSpace(r);
+            toast("Place enregistrée.", "ok");
+          } catch (e) { toast(e.message, "error"); }
+        });
+      });
+
       const resetBtn = action("Nouveau mot de passe provisoire", async () => {
         const r = await withPassword({
           title: "Mot de passe oublié",
@@ -180,7 +220,9 @@ function manage(user, reload) {
       return h("div", { class: "stack" },
         h("p", { class: "muted", text: `@${user.username} · ${plural(user.recipes, "recette")} · inscrit·e le ${shortDate(user.created_at)}` }),
         nameForm,
-        h("h3", { class: "serif", text: "Formule et crédits IA" }), tierForm, usageLine, h("div", { class: "row wrap" }, resetAi),
+        h("h3", { class: "serif", text: "Formule et crédits IA" }), tierForm, usageLine,
+        h("div", { class: "row wrap" }, quick("+10 imports IA par mois", bump(extra, tierForm, 10)), resetAi),
+        h("h3", { class: "serif", text: "Place (recettes et photos)" }), spaceForm, spaceLine,
         h("h3", { class: "serif", text: "Appareils connectés" }), devices,
         h("h3", { class: "serif", text: "Actions" }),
         user.is_me

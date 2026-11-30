@@ -1,4 +1,4 @@
-"""Account tiers and monthly AI credits.
+"""Account tiers, monthly AI credits, and each person's room (recipes and photo storage).
 
 A tier says how many times a month the local model may structure an import for that person:
 
@@ -6,6 +6,10 @@ A tier says how many times a month the local model may structure an import for t
 - ``plus``: ``TIERS["plus"]`` AI imports per calendar month (UTC).
 
 An admin can add ``ai_extra`` credits on top of the tier, per month, for one person.
+Recipes and photo storage have server-wide limits (``RECIPES_BASE`` and the
+``MAMARMITON_MAX_STORAGE_MB`` setting); an admin can add ``recipes_extra`` and
+``storage_extra_mb`` on top for one person. ``space`` says how much of it is used.
+
 One credit is used only when the model actually runs on an import; if it fails or gives
 nothing back, the credit is returned. Imports the rules read clearly never touch the model.
 """
@@ -21,6 +25,8 @@ from mamarmiton_server import db
 TIERS: dict[str, int] = {"base": 0, "plus": 30}  # AI imports per month
 DEFAULT_TIER = "base"  # new accounts
 TIER_LABELS = {"base": "Base", "plus": "Plus"}
+RECIPES_BASE = 5000  # recipes one book may hold, before an admin adds more
+MB = 1024 * 1024
 
 
 def month(now: datetime | None = None) -> str:
@@ -45,6 +51,39 @@ def summary(conn: sqlite3.Connection, user_id: int) -> dict:
     spent = used(conn, user_id)
     return {"tier": tier, "ai_extra": extra, "ai_allowance": allowance, "ai_used": spent,
             "ai_left": max(0, allowance - spent), "month": month()}
+
+
+def recipes_used(conn: sqlite3.Connection, user_id: int) -> int:
+    return conn.execute("SELECT COUNT(*) FROM recipes WHERE owner_id = ? AND deleted = 0", (user_id,)).fetchone()[0]
+
+
+def storage_used(conn: sqlite3.Connection, user_id: int) -> int:
+    """Bytes of photos on the recipes this person owns."""
+    return conn.execute("SELECT COALESCE(SUM(i.size), 0) FROM images i JOIN recipes r ON r.id = i.recipe_id "
+                        "WHERE r.owner_id = ?", (user_id,)).fetchone()[0]
+
+
+def _extras(conn: sqlite3.Connection, user_id: int) -> tuple[int, int]:
+    row = conn.execute("SELECT recipes_extra, storage_extra_mb FROM users WHERE id = ?", (user_id,)).fetchone()
+    return (max(0, row[0] or 0), max(0, row[1] or 0)) if row else (0, 0)
+
+
+def recipe_limit(conn: sqlite3.Connection, user_id: int, base: int = RECIPES_BASE) -> int:
+    return base + _extras(conn, user_id)[0]
+
+
+def storage_limit(conn: sqlite3.Connection, user_id: int, base_mb: int) -> int:
+    """Bytes of photos this person may keep."""
+    return (base_mb + _extras(conn, user_id)[1]) * MB
+
+
+def space(conn: sqlite3.Connection, user_id: int, storage_base_mb: int, recipes_base: int = RECIPES_BASE) -> dict:
+    """What the person (and the admin) sees about their room: recipes and photo bytes, used and allowed."""
+    recipes_extra, storage_extra = _extras(conn, user_id)
+    return {"recipes_used": recipes_used(conn, user_id), "recipes_limit": recipes_base + recipes_extra,
+            "recipes_extra": recipes_extra,
+            "storage_used": storage_used(conn, user_id), "storage_limit": (storage_base_mb + storage_extra) * MB,
+            "storage_extra_mb": storage_extra}
 
 
 class AiCredits:

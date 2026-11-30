@@ -126,3 +126,41 @@ def test_invite_chooses_the_new_accounts_tier(client, admin_headers, tier):
 def test_invite_defaults_to_base_and_refuses_unknown_tiers(client, admin_headers):
     assert client.post("/invites", headers=admin_headers, json={}).json()["tier"] == "base"
     assert client.post("/invites", headers=admin_headers, json={"tier": "gold"}).status_code == 422
+
+
+def test_me_shows_room_used_and_allowed(client, settings, maman):
+    me = client.get("/me", headers=maman).json()
+    assert me["recipes_used"] == 0 and me["recipes_limit"] == tiers.RECIPES_BASE
+    assert me["storage_used"] == 0 and me["storage_limit"] == settings.max_storage_mb * tiers.MB
+    assert me["recipes_extra"] == 0 and me["storage_extra_mb"] == 0
+
+
+def test_admin_adds_recipes_and_storage(client, settings, admin_headers, maman, monkeypatch):
+    monkeypatch.setattr("mamarmiton_server.api.MAX_RECIPES_PER_USER", 1)
+    recipe = {"nom": "Tarte", "ingredients": [], "etapes": []}
+    assert client.put("/recipes/" + "a" * 32, headers=maman, json={"recipe": recipe}).status_code == 200
+    r = client.put("/recipes/" + "b" * 32, headers=maman, json={"recipe": recipe})
+    assert r.status_code == 409 and "plein (1 recettes)" in r.json()["detail"]
+
+    r = set_user(client, admin_headers, recipes_extra=1, storage_extra_mb=500)
+    assert r["recipes_extra"] == 1 and r["storage_extra_mb"] == 500
+    assert r["storage_limit"] == (settings.max_storage_mb + 500) * tiers.MB
+    assert client.put("/recipes/" + "b" * 32, headers=maman, json={"recipe": recipe}).status_code == 200
+    me = client.get("/me", headers=maman).json()
+    assert me["recipes_used"] == 2 and me["recipes_limit"] == 2  # MAX patched to 1, plus the extra one
+
+    users = {u["username"]: u for u in client.get("/admin/api/users", headers=admin_headers).json()}
+    assert users["maman"]["recipes_extra"] == 1 and users["maman"]["storage_extra_mb"] == 500
+
+
+def test_extras_cannot_be_negative(client, admin_headers, maman):
+    r = client.patch("/admin/api/users/maman", headers=admin_headers, json={"storage_extra_mb": -1})
+    assert r.status_code == 422
+
+
+def test_storage_limit_follows_the_extra(client, settings, admin_headers, maman):
+    conn = db.connect(settings.db_path)
+    uid = conn.execute("SELECT id FROM users WHERE username='maman'").fetchone()[0]
+    assert tiers.storage_limit(conn, uid, 1) == tiers.MB
+    set_user(client, admin_headers, storage_extra_mb=3)
+    assert tiers.storage_limit(conn, uid, 1) == 4 * tiers.MB
