@@ -62,7 +62,7 @@ function sections(d) {
 
   const tiles = h("div", { class: "tiles" },
     figure("Requêtes / min", String(r.per_minute).replace(".", ","), `${r.requests} sur les ${win}`),
-    figure("En cours", d.inflight, `pic ${r.peak_inflight} (${win})`, levelOf(Math.max(d.inflight, r.peak_inflight), t.inflight)),
+    figure("En cours en moyenne", String(r.avg_inflight).replace(".", ","), `maintenant ${d.inflight}, pic ${r.peak_inflight} (${win})`, levelOf(r.avg_inflight, t.avg_inflight)),
     figure("Latence p50 / p95", `${ms(r.p50_ms)} / ${ms(r.p95_ms)}`, note || `le plus lent : ${ms(r.slowest_ms)}`, enough ? levelOf(r.p95_ms, t.p95_ms) : "normal"),
     figure("Erreurs serveur (5xx)", percent(r.error_5xx_rate, 1), `${r.errors_5xx} sur ${r.requests}`, enough ? levelOf(r.error_5xx_rate, t.error_5xx_rate) : "normal"),
     figure("Erreurs client (4xx)", percent(r.error_4xx_rate, 1), `${r.errors_4xx} sur ${r.requests}`),
@@ -77,7 +77,7 @@ function sections(d) {
   const sparks = panel("La dernière heure, minute par minute",
     spark("Requêtes par minute", "requests", 1),
     spark("Latence p95", "p95_ms", 2, ms),
-    spark("Requêtes en même temps (pic)", "peak_inflight", 3),
+    spark("Requêtes en cours (moyenne)", "avg_inflight", 3),
     spark("Erreurs serveur (5xx)", "errors_5xx", 4),
     spark("Personnes actives", "users", 5),
     h("p", { class: "hint", text: "Passez la souris sur une courbe pour lire le résumé. La latence est un ordre de grandeur (par tranches : 5, 10, 25, 50… ms)." }));
@@ -111,7 +111,9 @@ function sections(d) {
       h("caption", { class: "sr-only", text: "Seuils de l'état Chargé et Surchargé" }),
       h("thead", {}, h("tr", {}, h("th", { scope: "col", text: "Signal" }), h("th", { scope: "col", text: "Chargé si" }), h("th", { scope: "col", text: "Surchargé si" }))),
       h("tbody", {}, rows.map((x) => h("tr", {}, h("th", { scope: "row", text: x.label }), h("td", { text: x.loaded }), h("td", { text: x.overloaded })))))),
-    h("p", { class: "hint", text: "Le serveur traite au plus 40 requêtes à la fois : au-delà, les suivantes attendent. Les compteurs repartent de zéro au redémarrage." }));
+    h("p", { class: "hint", text: "Le serveur traite au plus 40 requêtes à la fois : au-delà, les suivantes attendent. "
+      + "Le pic d'un instant ne compte pas : ouvrir une page demande une vingtaine de fichiers d'un coup, pendant quelques millisecondes. "
+      + "Les compteurs repartent de zéro au redémarrage." }));
 
   return [banner, tiles, h("div", { class: "grid-2" }, sparks, hostPanel), rules];
 }

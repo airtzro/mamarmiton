@@ -1,7 +1,7 @@
 """How busy the server is: a small in-memory monitor for the admin dashboard.
 
-An ASGI middleware counts requests per minute over the last hour: volume, in-flight requests,
-latency (p50 / p95 from a fixed histogram), 4xx / 5xx / 429 answers and how many different people
+An ASGI middleware counts requests per minute over the last hour: volume, in-flight requests
+(the instant peak, and the average over time, which is what the verdict uses), latency (p50 / p95 from a fixed histogram), 4xx / 5xx / 429 answers and how many different people
 and addresses called. Nothing is written to disk and nothing identifies anyone: a person or an
 address is only a keyed 64-bit hash (the key is random per process and never leaves it), kept
 long enough to be counted. Memory is bounded: at most ``WINDOW_MINUTES + 1`` buckets, each with at
@@ -40,7 +40,10 @@ THRESHOLDS = {
     "load_per_cpu": {"loaded": 0.8, "overloaded": 1.5, "label": "Charge processeur (moyenne 1 min / cœurs)"},
     "p95_ms": {"loaded": 1000, "overloaded": 3000, "label": "Latence p95 (5 dernières min)"},
     "error_5xx_rate": {"loaded": 0.02, "overloaded": 0.10, "label": "Erreurs serveur 5xx (5 dernières min)"},
-    "inflight": {"loaded": 16, "overloaded": 40, "label": "Requêtes en cours (le serveur en traite 40 à la fois)"},
+    # the AVERAGE number of requests being worked on (total time spent answering / time elapsed), not
+    # the instant peak: opening one page fetches ~20 scripts and photos at once, a 20 ms burst that
+    # says nothing about load. An average of 8 means 8 requests in progress all the time, for minutes.
+    "avg_inflight": {"loaded": 8, "overloaded": 24, "label": "Requêtes en cours en moyenne (le serveur en traite 40 à la fois)"},
     "rate_limited": {"loaded": 30, "overloaded": 200, "label": "Réponses 429 « trop d'essais » (5 dernières min)"},
     "memory_free_ratio": {"loaded": 0.15, "overloaded": 0.05, "label": "Mémoire disponible", "low": True},
     "disk_free_ratio": {"loaded": 0.10, "overloaded": 0.03, "label": "Espace disque libre", "low": True},
@@ -48,12 +51,13 @@ THRESHOLDS = {
 
 
 class _Bucket:
-    __slots__ = ("requests", "e4xx", "e5xx", "limited", "hist", "slowest_ms", "peak_inflight", "users", "ips")
+    __slots__ = ("requests", "e4xx", "e5xx", "limited", "hist", "slowest_ms", "busy_s", "peak_inflight", "users", "ips")
 
     def __init__(self) -> None:
         self.requests = self.e4xx = self.e5xx = self.limited = 0
         self.hist = [0] * (len(LATENCY_BOUNDS_MS) + 1)
         self.slowest_ms = 0.0
+        self.busy_s = 0.0  # seconds spent answering, summed over the minute's requests
         self.peak_inflight = 0
         self.users: set[int] = set()
         self.ips: set[int] = set()
@@ -121,6 +125,7 @@ class Metrics:
                 b.e5xx += 1
             b.hist[bisect_left(LATENCY_BOUNDS_MS, ms)] += 1
             b.slowest_ms = max(b.slowest_ms, ms)
+            b.busy_s += ms / 1000
             if who_hash is not None and len(b.users) < MAX_DISTINCT:
                 b.users.add(who_hash)
             if ip_hash is not None and len(b.ips) < MAX_DISTINCT:
@@ -147,6 +152,7 @@ class Metrics:
                     "p50_ms": percentile(b.hist, 0.5) if b else None,
                     "p95_ms": percentile(b.hist, 0.95) if b else None,
                     "peak_inflight": b.peak_inflight if b else 0,
+                    "avg_inflight": round(b.busy_s / 60, 2) if b else 0,
                     "users": len(b.users) if b else 0,
                 })
             recent = [copy[m] for m in range(current - RECENT_MINUTES + 1, current + 1) if m in copy]
@@ -154,6 +160,10 @@ class Metrics:
             requests = sum(b.requests for b in recent)
             users = set().union(*(b.users for b in recent)) if recent else set()
             ips = set().union(*(b.ips for b in recent)) if recent else set()
+            # Little's law: average requests in progress = time spent answering / time elapsed. The
+            # window ends now (the current minute is partial) and cannot start before the process did.
+            elapsed = min((RECENT_MINUTES - 1) * 60 + (now - current * 60), now - self.started)
+            busy = sum(b.busy_s for b in recent)
             recent_figures = {
                 "minutes": RECENT_MINUTES,
                 "requests": requests,
@@ -167,6 +177,7 @@ class Metrics:
                 "p95_ms": percentile(hist, 0.95) if hist else None,
                 "slowest_ms": round(max((b.slowest_ms for b in recent), default=0.0)),
                 "peak_inflight": max((b.peak_inflight for b in recent), default=0),
+                "avg_inflight": round(busy / max(elapsed, 1.0), 2),
                 "active_users": len(users),
                 "active_ips": len(ips),
             }
@@ -276,7 +287,7 @@ def assess(snapshot: dict, host: dict) -> dict:
         "load_per_cpu": (host.get("load_per_cpu"), lambda v: f"charge {v:g} par cœur"),
         "p95_ms": (recent["p95_ms"] if enough else None, lambda v: f"latence p95 de {v:g} ms"),
         "error_5xx_rate": (recent["error_5xx_rate"] if enough else None, lambda v: f"{v * 100:.0f} % d'erreurs serveur"),
-        "inflight": (max(snapshot["inflight"], recent["peak_inflight"]), lambda v: f"{v:g} requêtes en même temps"),
+        "avg_inflight": (recent["avg_inflight"], lambda v: f"{v:g} requêtes en cours en moyenne"),
         "rate_limited": (recent["rate_limited"], lambda v: f"{v:g} réponses « trop d'essais »"),
         "memory_free_ratio": (mem.get("free_ratio"), lambda v: f"{v * 100:.0f} % de mémoire disponible"),
         "disk_free_ratio": (disk.get("free_ratio"), lambda v: f"{v * 100:.0f} % de disque libre"),

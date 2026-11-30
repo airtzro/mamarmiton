@@ -16,7 +16,7 @@ const FORMATS = {
   load_per_cpu: (v) => String(v).replace(".", ","),
   p95_ms: ms,
   error_5xx_rate: (v) => percent(v),
-  inflight: (v) => String(v),
+  avg_inflight: (v) => String(v).replace(".", ","),
   rate_limited: (v) => String(v),
   memory_free_ratio: (v) => percent(v),
   disk_free_ratio: (v) => percent(v),

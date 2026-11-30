@@ -200,7 +200,8 @@ export function openAccountDialog({ onSignOut, onDeleted }) {
         const sizes = h("div", { class: "stack", role: "group", "aria-labelledby": "text-size-label" },
           h("p", { id: "text-size-label", class: "label", text: "Taille du texte" }),
           h("div", { class: "row wrap" }, sizeButtons));
-        clear(body).append(
+        // native append() prints "null" for the buttons left out: drop them first
+        clear(body).append(...[
           h("p", {}, "Connecté en tant que ", h("strong", { text: state.me.display_name || state.me.username }),
             h("span", { class: "muted", text: ` (@${state.me.username})` })),
           h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: passwordForm }, icon("key", 20), "Changer mon mot de passe"),
@@ -213,7 +214,7 @@ export function openAccountDialog({ onSignOut, onDeleted }) {
           h("div", { class: "stack account-legal" },
             h("h3", { class: "serif", text: "Informations légales" }),
             legalLinks(),
-            h("button", { class: "btn btn-danger", type: "button", onClick: deleteForm }, icon("trash", 20), "Supprimer mon compte")));
+            h("button", { class: "btn btn-danger", type: "button", onClick: deleteForm }, icon("trash", 20), "Supprimer mon compte"))].filter(Boolean));
       }
 
       function deleteForm() {

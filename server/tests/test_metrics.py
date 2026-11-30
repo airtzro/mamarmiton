@@ -71,6 +71,37 @@ def test_inflight_goes_up_and_back_down():
     assert snap["inflight"] == 0 and snap["recent"]["peak_inflight"] == 2
 
 
+def test_a_burst_of_fast_requests_is_not_load():
+    """Opening a page fetches ~20 files at once: a high instant peak, almost no work over time."""
+    clock = Clock()
+    mon = m.Metrics(clock)
+    clock.t += 600
+    for _ in range(21):
+        mon.started_request()
+    for _ in range(21):
+        mon.finished_request(200, 0.02, None, None)
+    snap = mon.snapshot()
+    assert snap["recent"]["peak_inflight"] == 21
+    assert snap["recent"]["avg_inflight"] < 0.01
+    assert m.assess(snap, quiet_host())["status"] == "normal"
+
+
+def test_average_inflight_follows_time_spent_answering():
+    clock = Clock()
+    mon = m.Metrics(clock)
+    clock.t += 600
+    for _ in range(5):  # five minutes, each with 600 s of answering: 10 requests in progress all along
+        for _ in range(60):
+            hit(mon, seconds=10.0)
+        clock.t += 60
+    clock.t -= 1  # still inside the last of those minutes
+    snap = mon.snapshot()
+    assert 9.5 <= snap["recent"]["avg_inflight"] <= 10.5
+    assert snap["series"][-1]["avg_inflight"] == 10.0
+    reasons = {r["signal"]: r["level"] for r in m.assess(snap, quiet_host())["reasons"]}
+    assert reasons["avg_inflight"] == "loaded"  # (10 s answers also trip the latency rule)
+
+
 def test_old_minutes_leave_the_window_and_memory_stays_bounded():
     clock = Clock()
     mon = m.Metrics(clock)
@@ -127,7 +158,7 @@ def quiet_host(**over):
 
 
 def snapshot_with(**recent):
-    base = {"requests": 100, "p95_ms": 50.0, "error_5xx_rate": 0.0, "peak_inflight": 1, "rate_limited": 0}
+    base = {"requests": 100, "p95_ms": 50.0, "error_5xx_rate": 0.0, "peak_inflight": 1, "avg_inflight": 0.1, "rate_limited": 0}
     return {"inflight": 0, "recent": {**base, **recent}}
 
 
@@ -141,7 +172,7 @@ def test_assess_normal_loaded_overloaded():
 
 
 @pytest.mark.parametrize("signal,loaded,overloaded", [
-    ("error_5xx_rate", 0.02, 0.10), ("rate_limited", 30, 200), ("peak_inflight", 16, 40),
+    ("error_5xx_rate", 0.02, 0.10), ("rate_limited", 30, 200), ("avg_inflight", 8, 24),
 ])
 def test_assess_each_request_signal(signal, loaded, overloaded):
     assert m.assess(snapshot_with(**{signal: loaded * 0.5}), quiet_host())["status"] == "normal"
@@ -212,7 +243,7 @@ def test_metrics_endpoint_shape(client, admin_headers):
     assert {"status", "label", "reasons", "thresholds", "min_sample", "window_minutes", "recent", "series", "host", "inflight",
             "now", "since"} <= set(data)
     assert len(data["series"]) == m.WINDOW_MINUTES == data["window_minutes"]
-    assert set(data["series"][0]) == {"t", "requests", "errors_4xx", "errors_5xx", "rate_limited", "p50_ms", "p95_ms", "peak_inflight", "users"}
+    assert set(data["series"][0]) == {"t", "requests", "errors_4xx", "errors_5xx", "rate_limited", "p50_ms", "p95_ms", "peak_inflight", "avg_inflight", "users"}
     assert set(data["thresholds"]) == set(m.THRESHOLDS)
     assert {"cpus", "load", "load_per_cpu", "process_rss", "memory", "disk", "db_bytes"} <= set(data["host"])
     # no address and no token anywhere in the answer
