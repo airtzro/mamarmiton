@@ -208,6 +208,7 @@ export function openAccountDialog({ onSignOut, onDeleted }) {
           h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: reportForm }, icon("pencil", 20), "Signaler un problème"),
           isInstalled() ? null : h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: () => { close(); openInstallDialog(); } },
             icon("phone", 20), "Installer l'application"),
+          h("a", { class: "btn btn-secondary btn-big", href: "#/stats", onClick: () => close() }, icon("chef", 20), "Mes statistiques"),
           spaceSection(), sizes, cooksPref, backupSection(close), privacy, signOut,
           h("div", { class: "stack account-legal" },
             h("h3", { class: "serif", text: "Informations légales" }),

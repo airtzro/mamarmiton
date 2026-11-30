@@ -314,14 +314,14 @@ const applyCount = (id, result) => {
  * I finished this recipe in kitchen mode: one more time cooked. Never throws (it is a nicety,
  * not something to bother the cook with). Returns {cookId, count}; `cookId` undoes it.
  */
-export async function recordCook(id) {
+export async function recordCook(id, seconds) {
   const cookId = newId();
   try {
-    applyCount(id, await api.addCook(id, cookId));
+    applyCount(id, await api.addCook(id, cookId, seconds));
   } catch (e) {
     if (!isOfflineError(e) && !(e.status >= 500 || e.status === 429)) return { cookId: null, count: state.cooked[id]?.count || 0 };
     const at = new Date().toISOString();
-    try { await store.outboxAdd({ user: userName(), op: "cook", id, cook: cookId, at }); } catch { return { cookId: null, count: 0 }; }
+    try { await store.outboxAdd({ user: userName(), op: "cook", id, cook: cookId, at, duration: seconds }); } catch { return { cookId: null, count: 0 }; }
     bumpCount(state.cooked, id, 1, at);
     await refreshPending();
   }
@@ -368,7 +368,7 @@ async function runOp(op, later, changed) {
     changed.add(id);
   } else if (op.op === "cook" || op.op === "uncook") {
     // a recipe deleted or unshared meanwhile: nothing left to count
-    try { applyCount(id, await (op.op === "cook" ? api.addCook(id, op.cook) : api.removeCook(id, op.cook))); }
+    try { applyCount(id, await (op.op === "cook" ? api.addCook(id, op.cook, op.duration) : api.removeCook(id, op.cook))); }
     catch (e) { if (e.status !== 404 && e.status !== 422) throw e; }
     changed.add(id);
   } else {

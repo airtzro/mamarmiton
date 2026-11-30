@@ -283,6 +283,13 @@ def _m11_space_extras(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE users ADD COLUMN storage_extra_mb INTEGER NOT NULL DEFAULT 0")
 
 
+def _m12_cook_duration(conn: sqlite3.Connection) -> None:
+    """How long the kitchen-mode session lasted, in seconds, for the personal statistics. NULL for
+    the cooks recorded before this and for clients that do not send it (the statistics then
+    estimate from the recipe's own times, and say so)."""
+    conn.execute("ALTER TABLE cooks ADD COLUMN duration_s INTEGER")
+
+
 # Ordered, append-only: (version, function(conn)). Never edit or reorder a released migration.
 # A migration runs inside the transaction that also bumps ``user_version``: just execute SQL,
 # never commit. See "Schema migrations" in server/README.md.
@@ -298,6 +305,7 @@ MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (9, _m9_shopping_on_server),
     (10, _m10_terms_acceptance),
     (11, _m11_space_extras),
+    (12, _m12_cook_duration),
 ]
 
 

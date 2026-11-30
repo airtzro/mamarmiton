@@ -765,3 +765,16 @@ main { padding-bottom: 72px; }
   .book-sheet .book-contents-num, .book-sheet .book-fact dt, .book-sheet .book-cover-meta,
   .book-sheet .book-cover-dedication, .book-sheet .book-recipe-foot { color: #5E4D42 !important; }
 }
+
+/* "Mes statistiques" (#/stats) */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+.stat-figure { background: var(--surface-alt); border-radius: var(--radius); padding: 14px 16px; }
+.stat-label { font-weight: 700; }
+.stat-value { font-family: "DM Serif Display", Georgia, serif; font-size: 2.4rem; line-height: 1.15; color: var(--accent-text); }
+.stat-note { font-size: 1rem; }
+.stat-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.stat-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 12px 0; border-top: 1px solid var(--border); }
+.stat-row:first-child { border-top: 0; }
+.stat-title { font-weight: 700; font-size: 1.2rem; }
+.stat-count { font-weight: 700; text-align: right; }
+.stat-last { grid-column: 1 / -1; font-size: 1rem; }

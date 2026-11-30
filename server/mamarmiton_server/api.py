@@ -34,7 +34,7 @@ from pydantic import BaseModel, Field
 from mamarmiton.models import Recipe
 from mamarmiton.redact import redact
 from mamarmiton_server import (__version__, accounts, admin, db, images, importer, legal, portable, security, shopping,
-                               tiers, usage)
+                               stats, tiers, usage)
 from mamarmiton_server.config import Settings
 
 log = logging.getLogger(__name__)
@@ -218,6 +218,11 @@ class RecipeWrite(BaseModel):
     base_version: int | None = None
     # on create only: the recipe this one is a variant of (needs the right to make variants of it)
     variant_of: str | None = None
+
+
+class CookWrite(BaseModel):
+    """Optional body of PUT /recipes/{id}/cooks/{cook_id}: older clients send none."""
+    duration_s: int | None = Field(default=None, ge=0, le=10**7)  # seconds in kitchen mode; clamped to MAX_COOK_S
 
 
 class UsageBatch(BaseModel):
@@ -696,6 +701,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 **tiers.summary(conn, user["id"]), **tiers.space(conn, user["id"], settings.max_storage_mb, MAX_RECIPES_PER_USER),
                 **terms_of(user["terms_version"])}
 
+    @app.get("/me/stats")
+    def my_stats(user: Session, conn: Conn) -> dict:
+        """My personal statistics: recipes in my book, times cooked per recipe, time spent cooking.
+        The last days are sent raw so the device cuts "today" and "this week" in its own timezone."""
+        return stats.personal(conn, user["id"])
+
     @app.post("/me/terms")
     def accept_terms(body: TermsAcceptance, user: Session, conn: Conn) -> dict:
         """The person accepted the conditions of use and privacy policy they were shown."""
@@ -905,14 +916,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return cook_counts(conn, uid, recipe_id).get(recipe_id, {"count": 0, "last": None})
 
     @app.put("/recipes/{recipe_id}/cooks/{cook_id}")
-    def add_cook(recipe_id: str, cook_id: str, user: Session, conn: Conn) -> dict:
+    def add_cook(recipe_id: str, cook_id: str, user: Session, conn: Conn, body: CookWrite | None = None) -> dict:
         """I finished this recipe in kitchen mode. ``cook_id`` is made by the device, so sending
-        the same one again (retry, offline replay) still counts once. Returns my new count."""
+        the same one again (retry, offline replay) still counts once. The optional body carries the
+        time spent (``duration_s``, clamped to 6 h so a tab left open overnight does not inflate the
+        statistics). Returns my new count."""
         if not valid_recipe_id(cook_id):
             raise _error(422, "Identifiant invalide.")
         with db.transaction(conn):
             load_recipe(conn, user["id"], recipe_id)
-            conn.execute("INSERT OR IGNORE INTO cooks VALUES (?, ?, ?, ?)", (cook_id, user["id"], recipe_id, db.now()))
+            seconds = None if body is None or body.duration_s is None else min(body.duration_s, stats.MAX_COOK_S)
+            conn.execute("INSERT OR IGNORE INTO cooks (id, user_id, recipe_id, cooked_at, duration_s) VALUES (?, ?, ?, ?, ?)",
+                         (cook_id, user["id"], recipe_id, db.now(), seconds))
             return one_count(conn, user["id"], recipe_id)
 
     @app.delete("/recipes/{recipe_id}/cooks/{cook_id}")

@@ -19,9 +19,9 @@ const servingsMemo = new Map();  // recipe id -> chosen number of people (kept a
 // redraws the recipe page if it is still the one on screen (app.js); the cook may have moved on
 const refreshDetail = () => window.dispatchEvent(new Event("mamarmiton:detail"));
 
-async function finishedCooking(recipe) {
+async function finishedCooking(recipe, seconds) {
   hit("kitchen_finish");
-  const { cookId, count } = await recordCook(recipe.id);
+  const { cookId, count } = await recordCook(recipe.id, seconds);
   refreshDetail();
   toast(finishMessage(count, showCooks()), "ok", cookId ? { text: "Annuler", onClick: async () => {
     await undoCook(recipe.id, cookId);
@@ -101,7 +101,7 @@ export function renderDetail(main, id, { onEdit, onGone, onChange }) {
       onClick: () => toggleFavorite(recipe, onChange) }, icon(recipe.favori ? "star-filled" : "star", 22));
     const cookBtn = recipe.etapes.length
       ? h("button", { class: "btn btn-primary btn-big", type: "button",
-        onClick: () => hit("kitchen_open") || openKitchen(recipe, { servings: servingsMemo.get(id) ?? recipe.pour, onFinish: () => finishedCooking(recipe) }) },
+        onClick: () => hit("kitchen_open") || openKitchen(recipe, { servings: servingsMemo.get(id) ?? recipe.pour, onFinish: (seconds) => finishedCooking(recipe, seconds) }) },
       icon("chef", 22), h("span", { text: "Commencer à cuisiner" }))
       : null;
     const inList = servingsInList(id);

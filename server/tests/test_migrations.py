@@ -179,3 +179,14 @@ def test_v2_reports_become_bugs(tmp_path):
     conn = sqlite3.connect(path)
     assert conn.execute("SELECT message, category, category_other FROM reports").fetchall() == [("ça plante", "bug", "")]
     conn.close()
+
+
+def test_cook_duration_column_added_and_old_cooks_stay_null(tmp_path):
+    path = tmp_path / "x.sqlite3"
+    old_database(path)
+    db.migrate(path)
+    conn = sqlite3.connect(path)
+    assert "duration_s" in [r[1] for r in conn.execute("PRAGMA table_info(cooks)")]
+    conn.execute("INSERT INTO cooks (id, user_id, recipe_id, cooked_at) VALUES ('c', 1, 'r1', 't')")
+    assert conn.execute("SELECT duration_s FROM cooks").fetchone() == (None,)
+    conn.close()

@@ -9,6 +9,7 @@ import { renderLogin } from "./login.js";
 import { renderHome } from "./home.js";
 import { renderDetail } from "./detail.js";
 import { renderBook } from "./bookview.js";
+import { renderStats } from "./stats.js";
 import { inCookMode, leaveCookMode } from "./kitchen.js";
 import { activeTimers } from "./timer-tray.js";
 import { WAITING_TEXT, watchForUpdates } from "./freshness.js";
@@ -223,6 +224,9 @@ function route() {
   } else if (kind === "courses") {
     view = renderCourses(main);
     view.kind = "courses";
+  } else if (kind === "stats") {
+    view = renderStats(main);
+    view.kind = "stats";
   } else if (kind === "livre") {
     view = renderBook(main);
     view.kind = "book";

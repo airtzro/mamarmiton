@@ -6,6 +6,7 @@ import { h, icon } from "./dom.js";
 import { frac, scaleQuantity, servingsText } from "./quantities.js";
 import { timerButtons } from "./timer-tray.js";
 import { countsAsCooked } from "./cooks.js";
+import { elapsedSeconds } from "./statslogic.js";
 import { ingredientTerms, splitByIngredients } from "./ingmatch.js";
 
 let current = null;   // {close()} of the overlay on screen
@@ -156,7 +157,7 @@ export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } =
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
     if (onClose) onClose();
-    if (finished === true && onFinish) onFinish();
+    if (finished === true && onFinish) onFinish(elapsedSeconds(openedAt, Date.now()));
   }
 
   document.body.append(overlay);

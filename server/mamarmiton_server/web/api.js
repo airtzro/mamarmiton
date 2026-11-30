@@ -94,6 +94,7 @@ export const api = {
   register: (body) => json(request("POST", "/auth/register", { json: body, auth: false })),
   logout: () => request("POST", "/auth/logout"),
   me: () => json(request("GET", "/me")),
+  myStats: () => json(request("GET", "/me/stats")),
   changePassword: (old_password, new_password) => request("POST", "/me/password", { json: { old_password, new_password } }),
   acceptTerms: (version) => json(request("POST", "/me/terms", { json: { version } })),
   /** "Supprimer mon compte": everything goes, for good. Returns {recipes, photos}. */
@@ -110,7 +111,9 @@ export const api = {
   deleteRecipe: (id) => request("DELETE", `/recipes/${id}`),
   setFavorite: (id, on) => request(on ? "PUT" : "DELETE", `/recipes/${id}/favorite`),
   setHidden: (id, on) => request(on ? "PUT" : "DELETE", `/recipes/${id}/hidden`),
-  addCook: (id, cookId) => json(request("PUT", `/recipes/${id}/cooks/${cookId}`)),
+  /** `seconds` (optional): time spent in kitchen mode. Servers older than migration 12 ignore the body. */
+  addCook: (id, cookId, seconds) => json(request("PUT", `/recipes/${id}/cooks/${cookId}`,
+    Number.isFinite(seconds) ? { json: { duration_s: Math.max(0, Math.round(seconds)) } } : {})),
   removeCook: (id, cookId) => json(request("DELETE", `/recipes/${id}/cooks/${cookId}`)),
 
   uploadImage(id, file) {
