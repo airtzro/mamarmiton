@@ -6,6 +6,8 @@ import { EXPLANATION, hit, setUsageEnabled, usageEnabled } from "./usage.js";
 import { BACKUP_ACCEPT, OFFLINE_MESSAGE, backupFileName, importSummary } from "./backuplogic.js";
 import { buildReport } from "./diagnostics.js";
 import { TEXT_SIZES, applyTextSize, textSize } from "./textsize.js";
+import { setShowCooks, showCooks } from "./cooks.js";
+import { isInstalled, openInstallDialog } from "./install-ui.js";
 
 function field(label, input) {
   const id = `a-${Math.random().toString(36).slice(2, 8)}`;
@@ -150,6 +152,14 @@ export function openAccountDialog({ onSignOut }) {
             applyTextSize(value, true);
             for (const b of sizeButtons) { const on = b === e.currentTarget; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
           } }));
+        const cooks = h("input", { type: "checkbox", id: "show-cooks", checked: showCooks() });
+        cooks.addEventListener("change", () => {
+          setShowCooks(cooks.checked);
+          window.dispatchEvent(new Event("mamarmiton:detail"));  // the recipe page behind redraws
+        });
+        const cooksPref = h("div", { class: "stack" },
+          h("label", { class: "row", for: "show-cooks" }, cooks, h("span", { text: "Afficher combien de fois j'ai fait chaque recette" })),
+          h("p", { class: "muted", text: "Compté quand vous appuyez sur « Terminer » à la dernière étape du mode cuisine." }));
         const sizes = h("div", { class: "stack", role: "group", "aria-labelledby": "text-size-label" },
           h("p", { id: "text-size-label", class: "label", text: "Taille du texte" }),
           h("div", { class: "row wrap" }, sizeButtons));
@@ -159,7 +169,9 @@ export function openAccountDialog({ onSignOut }) {
           h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: passwordForm }, icon("key", 20), "Changer mon mot de passe"),
           state.me.is_admin ? h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: inviteForm }, icon("plus", 20), "Créer une invitation") : null,
           h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: reportForm }, icon("pencil", 20), "Signaler un problème"),
-          sizes, backupSection(), privacy, signOut);
+          isInstalled() ? null : h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: () => { close(); openInstallDialog(); } },
+            icon("phone", 20), "Installer l'application"),
+          sizes, cooksPref, backupSection(), privacy, signOut);
       }
 
       function reportForm() { buildReportForm(body, { back: home, backText: "Retour", sent: home }); }

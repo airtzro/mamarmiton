@@ -15,6 +15,7 @@ export const EVENT_LABELS = {
   url_import: "Importer depuis un site",
   pdf_export: "Exporter en PDF",
   kitchen_open: "Mode cuisine",
+  kitchen_finish: "Recette terminée (mode cuisine)",
   timer_start: "Lancer un minuteur",
   shopping_add: "Ajouter aux courses",
   shopping_open: "Ouvrir les courses",
@@ -26,6 +27,8 @@ export const EVENT_LABELS = {
   update_banner_click: "Clic « mise à jour »",
   backup_export: "Exporter une sauvegarde",
   backup_import: "Importer une sauvegarde",
+  install_help: "Aide « installer l'application »",
+  install_done: "Application installée",
 };
 
 export const eventLabel = (event) => EVENT_LABELS[event] || event;

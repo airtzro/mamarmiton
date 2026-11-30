@@ -196,12 +196,10 @@ def test_reports_cli_marks_read(client, settings, headers, capsys, monkeypatch):
 
 
 # ----------------------------------------------- one event list everywhere
-def test_event_lists_are_identical_on_the_three_clients():
-    from mamarmiton import usage as desktop
+def test_event_lists_are_identical_on_server_and_web():
     web = (ROOT / "server/mamarmiton_server/web/usage.js").read_text(encoding="utf-8")
     block = re.search(r"export const EVENTS = \[(.*?)\];", web, re.S).group(1)
-    assert re.findall(r'"(\w+)"', block) == list(usage.EVENTS) == list(desktop.EVENTS)
-    assert desktop.ACTIVE == usage.ACTIVE
+    assert re.findall(r'"(\w+)"', block) == list(usage.EVENTS)
 
 
 def test_service_worker_precaches_new_modules():

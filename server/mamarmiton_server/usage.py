@@ -1,7 +1,7 @@
 """Anonymous usage counters and problem reports (storage rules).
 
 ``usage_daily`` holds one number per (day, client kind, event): no user id, no recipe id, no text.
-The list of events is the same on the three clients (``mamarmiton/usage.py`` and ``web/usage.js``);
+The list of events is the same here and in ``web/usage.js``;
 ``tests/test_usage.py`` fails when they drift apart.
 """
 
@@ -14,9 +14,9 @@ from datetime import date, timedelta
 EVENTS = (
     "recipe_open", "recipe_create", "recipe_edit", "recipe_delete", "recipe_hide", "delete_undo", "variant_create",
     "search", "favorite_toggle", "photo_add", "pdf_import", "url_import", "pdf_export",
-    "kitchen_open", "timer_start", "shopping_add", "shopping_open", "shopping_copy_or_print",
+    "kitchen_open", "kitchen_finish", "timer_start", "shopping_add", "shopping_open", "shopping_copy_or_print",
     "tag_filter", "tag_add", "share_create", "sync_conflict_shown", "update_banner_click",
-    "backup_export", "backup_import",
+    "backup_export", "backup_import", "install_help", "install_done",
 )
 ACTIVE = "active"  # one per device and day: how many devices were used that day
 ALLOWED = frozenset(EVENTS) | {ACTIVE}

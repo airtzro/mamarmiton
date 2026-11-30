@@ -678,6 +678,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                    {"uid": uid, "tombstones": 1 if since else 0, "since": since}).fetchall()
             visible = conn.execute(f"SELECT id FROM ({VISIBLE})", {"uid": uid, "tombstones": 0}).fetchall()
             favorites = conn.execute("SELECT recipe_id FROM favorites WHERE user_id = ?", (uid,)).fetchall()
+            cooked = cook_counts(conn, uid)
             recipes = [recipe_out(conn, r, uid, r["access"]) for r in changed]
         finally:
             conn.execute("COMMIT")
@@ -686,6 +687,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "recipes": recipes,
             "visible_ids": [r["id"] for r in visible],
             "favorites": [r["recipe_id"] for r in favorites],
+            "cooked": cooked,  # {recipe_id: {count, last}}: how often I finished it in kitchen mode
         }
 
     @app.get("/recipes/{recipe_id}")
@@ -772,7 +774,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if row["deleted"]:
                 return Response(status_code=204)
             files = conn.execute("SELECT filename FROM images WHERE recipe_id = ?", (recipe_id,)).fetchall()
-            for table in ("images", "favorites", "recipe_shares", "hidden_recipes"):
+            for table in ("images", "favorites", "recipe_shares", "hidden_recipes", "cooks"):
                 conn.execute(f"DELETE FROM {table} WHERE recipe_id = ?", (recipe_id,))
             conn.execute("UPDATE recipes SET data = '{}', deleted = 1, version = version + 1, seq = ?, updated_at = ? "
                          "WHERE id = ?", (db.next_seq(conn), db.now(), recipe_id))
@@ -795,6 +797,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def remove_favorite(recipe_id: str, user: Session, conn: Conn) -> Response:
         conn.execute("DELETE FROM favorites WHERE user_id = ? AND recipe_id = ?", (user["id"], recipe_id))
         return Response(status_code=204)
+
+    # --------------------------------------------------------------- cooks
+    def cook_counts(conn: sqlite3.Connection, uid: int, recipe_id: str | None = None) -> dict:
+        where, args = ("AND recipe_id = ?", (uid, recipe_id)) if recipe_id else ("", (uid,))
+        rows = conn.execute("SELECT recipe_id, COUNT(*) AS n, MAX(cooked_at) AS last FROM cooks "
+                            f"WHERE user_id = ? {where} GROUP BY recipe_id", args).fetchall()
+        return {r["recipe_id"]: {"count": r["n"], "last": r["last"]} for r in rows}
+
+    def one_count(conn: sqlite3.Connection, uid: int, recipe_id: str) -> dict:
+        return cook_counts(conn, uid, recipe_id).get(recipe_id, {"count": 0, "last": None})
+
+    @app.put("/recipes/{recipe_id}/cooks/{cook_id}")
+    def add_cook(recipe_id: str, cook_id: str, user: Session, conn: Conn) -> dict:
+        """I finished this recipe in kitchen mode. ``cook_id`` is made by the device, so sending
+        the same one again (retry, offline replay) still counts once. Returns my new count."""
+        if not valid_recipe_id(cook_id):
+            raise _error(422, "Identifiant invalide.")
+        with db.transaction(conn):
+            load_recipe(conn, user["id"], recipe_id)
+            conn.execute("INSERT OR IGNORE INTO cooks VALUES (?, ?, ?, ?)", (cook_id, user["id"], recipe_id, db.now()))
+            return one_count(conn, user["id"], recipe_id)
+
+    @app.delete("/recipes/{recipe_id}/cooks/{cook_id}")
+    def remove_cook(recipe_id: str, cook_id: str, user: Session, conn: Conn) -> dict:
+        """Undo one (the "Annuler" right after finishing). Unknown ids are fine: nothing to undo."""
+        with db.transaction(conn):
+            conn.execute("DELETE FROM cooks WHERE id = ? AND user_id = ? AND recipe_id = ?",
+                         (cook_id, user["id"], recipe_id))
+            return one_count(conn, user["id"], recipe_id)
 
     # -------------------------------------------------------------- images
     @app.post("/recipes/{recipe_id}/images", status_code=201)

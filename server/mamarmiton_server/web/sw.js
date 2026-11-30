@@ -7,7 +7,7 @@
 // so every deploy that changes the page drops the old shell cache.
 // SHELL_REVISION is bumped by hand whenever the list below changes between two server releases.
 const VERSION = "__VERSION__";
-const SHELL_REVISION = 6;
+const SHELL_REVISION = 9;
 const SHELL_CACHE = `mamarmiton-shell-${VERSION}-${SHELL_REVISION}`;
 const PHOTO_CACHE = "mamarmiton-photos";
 const SLOW_NETWORK_MS = 4000;
@@ -16,9 +16,10 @@ const SHELL = [
   "/",
   "/app/app.js", "/app/api.js", "/app/state.js", "/app/offline.js", "/app/dom.js", "/app/ui.js",
   "/app/login.js", "/app/home.js", "/app/detail.js", "/app/editor.js", "/app/share.js", "/app/account.js",
-  "/app/quantities.js", "/app/search.js", "/app/timers.js", "/app/timer-tray.js", "/app/kitchen.js",
+  "/app/quantities.js", "/app/search.js", "/app/timers.js", "/app/timer-tray.js", "/app/kitchen.js", "/app/ingmatch.js",
   "/app/shopping.js", "/app/courses.js", "/app/usage.js", "/app/diagnostics.js", "/app/books.js",
-  "/app/importer.js", "/app/importlogic.js", "/app/backuplogic.js", "/app/textsize.js", "/app/freshness.js",
+  "/app/importer.js", "/app/importlogic.js", "/app/backuplogic.js", "/app/textsize.js", "/app/cooks.js", "/app/freshness.js",
+  "/app/install.js", "/app/install-ui.js",
   "/app/style.css", "/app/manifest.webmanifest",
   "/app/icon.svg", "/app/icon-180.png", "/app/icon-192.png", "/app/icon-512.png",
   "/app/fonts/AtkinsonHyperlegible-Regular.ttf", "/app/fonts/AtkinsonHyperlegible-Bold.ttf",

@@ -103,3 +103,21 @@ independent outside checks, both free:
    then success or `/fail`; no ping at all (NAS off, cron broken, disk unmounted) also raises an alert.
 
 Never put these URLs or tokens in the git repository.
+
+## Mise à jour depuis /admin
+
+**Système > Mise à jour du serveur** in the dashboard shows the commit that runs, the new commits on GitHub,
+and an **Installer** button (asks for your admin password). The API container cannot touch Docker or the code
+(read-only, no Docker socket), so the work is done on the host by `ops/update-watch.sh`, run from cron every
+minute. The two sides talk through `DATA_DIR/updates/` (`request.json` from the dashboard, `status.json` and
+`watcher.json` from the host).
+
+An install: checks the new commit is a plain fast-forward of the one running and is on the branch on GitHub →
+snapshot into `DATA_DIR/backups/predeploy-…/` (copied to the USB disk when the folder is given) → tags the
+running image `server-api:previous` → `git merge --ff-only` → `docker compose up -d --build api` (and Caddy
+if `server/caddy/` changed) → waits for the container to be healthy. If the build or the health check fails it
+goes back to the previous commit and image by itself. It never restores data: if the old version does not
+start either (a database migration ran), restore the `predeploy-…` snapshot by hand (see above).
+
+One-time setup, as the NAS user (no sudo): `crontab -e` and add the line from `ops/crontab.example`.
+Log: `/opt/mamarmiton/update.log`. Run one pass by hand: `ops/update-watch.sh <usb-folder>`.

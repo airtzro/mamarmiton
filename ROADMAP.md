@@ -4,6 +4,15 @@ Mamarmiton is a **family recipe book**. It keeps the recipes a family actually c
 
 This file replaces the old feature wishlist. Work is picked by **phase**, and every task must name the goal it serves. If a feature can't be tied to one of the goals below, it waits.
 
+## Decision: the desktop app is abandoned (2026-11-28)
+
+Mamarmiton is now **the server and its web app** (`server/`), used from a phone or a computer's browser. The desktop app (`mamarmiton/`, customtkinter, the Windows exe and the Linux binary) is abandoned: we have no use for it anymore.
+
+- No new features, fixes or releases for the desktop app. New work goes into the server and the web app only.
+- Its code, tests and release workflow stay in the repo for now, so nothing breaks while it is removed. Removing it is a separate task.
+- The server keeps accepting existing desktop clients (minimum version 426) until that removal, so nobody's sync breaks overnight.
+- Desktop-only items below (Windows QA, the desktop book switcher, the Linux build) are dropped.
+
 ## Who it is for
 
 | Segment | Today | What they need first |
@@ -91,7 +100,7 @@ Ideas to validate with the families first, not to build up front:
 
 ## Not now
 
-These stay off the table unless users ask for them: weekly meal planner, nutrition estimates, photo/OCR import, a bigger AI model, drag-and-drop import, English UI, ratings and a "cooked on" history, and picking the cover photo. They will be reconsidered with usage data and user requests.
+These stay off the table unless users ask for them: weekly meal planner, nutrition estimates, photo/OCR import, a bigger AI model, drag-and-drop import, English UI, ratings (a per-person "faite N fois" counter shipped on 2026-11-28; ranking recipes by it is the next thing to discuss), and picking the cover photo. They will be reconsidered with usage data and user requests.
 
 ## Engineering rules that come with this plan
 

@@ -84,7 +84,7 @@ globalThis.fetch = async (path, init) => {
 const offline = () => Object.assign(new TypeError("Failed to fetch"), {});
 const entryOf = (id, recipe, version, seq = version) => ({ id, recipe, version, seq, deleted: false, owner: "ana", access: "owner", images: [] });
 
-const { state, resetState, saveRecipe, deleteRecipe, setFavorite, flush, sync } = await import("../../mamarmiton_server/web/state.js");
+const { state, resetState, saveRecipe, deleteRecipe, setFavorite, flush, sync, recordCook, undoCook, getRecipe } = await import("../../mamarmiton_server/web/state.js");
 const store = await import("../../mamarmiton_server/web/offline.js");
 
 function login() {
@@ -219,4 +219,45 @@ test("an edit made while a flush is running is not lost", async () => {
   assert.equal(result.entry ? result.entry.recipe.nom : (await flush(), received.at(-1)), "v2");
   assert.deepEqual(await outbox(), []);
   assert.equal(received.at(-1), "v2");
+});
+
+test("finishing a recipe counts once, online or offline, and can be undone", async () => {
+  login();
+  state.entries.set("eeeeeeee", entryOf("eeeeeeee", { nom: "Crêpes" }, 1));
+  const seen = new Set();
+  routes = { "PUT *": (b, path) => { seen.add(path); return { body: { count: seen.size, last: "2026-11-28T10:00:00+00:00" } }; } };
+  const first = await recordCook("eeeeeeee");
+  assert.equal(first.count, 1);
+  assert.equal(getRecipe("eeeeeeee").cooked, 1);
+
+  routes = { "PUT *": () => offline(), "DELETE *": () => offline() };
+  const second = await recordCook("eeeeeeee");
+  assert.equal(second.count, 2);  // counted on the device at once
+  assert.deepEqual((await outbox()).map((o) => o.op), ["cook"]);
+  await undoCook("eeeeeeee", second.cookId);  // never sent: just dropped
+  assert.deepEqual(await outbox(), []);
+  assert.equal(getRecipe("eeeeeeee").cooked, 1);
+
+  await recordCook("eeeeeeee");
+  routes = { "PUT *": (b, path) => { seen.add(path); return { body: { count: seen.size, last: "" } }; } };
+  assert.equal((await flush()).left, 0);
+  assert.equal(state.cooked.eeeeeeee.count, 2);
+
+  // a failed nicety never bothers the cook: no throw, nothing queued
+  routes = { "PUT *": () => ({ status: 404, body: { detail: "Recette introuvable." } }) };
+  assert.equal((await recordCook("eeeeeeee")).cookId, null);
+  assert.deepEqual(await outbox(), []);
+});
+
+test("sync takes the server's counts and reports the recipes whose count changed", async () => {
+  login();
+  state.entries.set("ffffffff", entryOf("ffffffff", { nom: "Flan" }, 1));
+  routes = { "GET /recipes": () => ({ body: { seq: 1, recipes: [], visible_ids: ["ffffffff"], favorites: [],
+    cooked: { ffffffff: { count: 4, last: "2026-11-01T10:00:00+00:00" } } } }) };
+  const changed = await sync();
+  assert.ok(changed.has("ffffffff"));
+  assert.equal(getRecipe("ffffffff").cooked, 4);
+  routes = { "GET /recipes": () => ({ body: { seq: 2, recipes: [], visible_ids: ["ffffffff"], favorites: [] } }) };  // older server
+  await sync();
+  assert.equal(getRecipe("ffffffff").cooked, 4);
 });

@@ -193,6 +193,35 @@ def test_favorites_are_per_user(client, settings):
     assert client.get("/recipes", headers=maman).json()["favorites"] == []
 
 
+COOK1 = "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c1"
+COOK2 = "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c2"
+
+
+def test_cooks_count_per_user_once_per_id_and_undo(client, settings):
+    maman = register(client, settings, "maman")
+    soeur = register(client, settings, "soeur")
+    put(client, maman)
+    version = client.get(f"/recipes/{RID}", headers=maman).json()["version"]
+    client.put("/shares/book/soeur", json={"can_edit": False}, headers=maman)
+    assert client.put(f"/recipes/{RID}/cooks/{COOK1}", headers=maman).json()["count"] == 1
+    assert client.put(f"/recipes/{RID}/cooks/{COOK1}", headers=maman).json()["count"] == 1  # retry: counted once
+    done = client.put(f"/recipes/{RID}/cooks/{COOK2}", headers=maman).json()
+    assert done["count"] == 2 and done["last"]
+    assert client.put(f"/recipes/{RID}/cooks/{'c' * 32}", headers=soeur).json()["count"] == 1  # read-only share is enough
+    sync = client.get("/recipes", headers=maman).json()
+    assert sync["cooked"][RID]["count"] == 2
+    assert client.get("/recipes", headers=soeur).json()["cooked"][RID]["count"] == 1
+    # cooking is not an edit: same version, nothing for other devices to re-download
+    assert client.get(f"/recipes/{RID}", headers=maman).json()["version"] == version
+    assert client.delete(f"/recipes/{RID}/cooks/{COOK2}", headers=maman).json()["count"] == 1
+    assert client.delete(f"/recipes/{RID}/cooks/{COOK2}", headers=maman).json()["count"] == 1  # undo twice: fine
+    assert client.delete(f"/recipes/{RID}/cooks/{COOK1}", headers=soeur).json()["count"] == 1  # not hers to undo
+    assert client.put(f"/recipes/{RID2}/cooks/{COOK1}", headers=soeur).status_code == 404
+    assert client.put(f"/recipes/{RID}/cooks/bad", headers=maman).status_code == 422
+    client.delete(f"/recipes/{RID}", headers=maman)
+    assert client.get("/recipes", headers=maman).json()["cooked"] == {}
+
+
 # ------------------------------------------------------------------ sharing
 def test_book_share_read_only_then_editable_then_revoked(client, settings):
     maman = register(client, settings, "maman")

@@ -1,9 +1,12 @@
 // Kitchen mode: one big step at a time, readable from across the counter.
 // Port of mamarmiton/ui/kitchen.py. Full screen overlay, swipe / arrows / buttons,
 // ingredients panel (scaled to the chosen servings), timers, and a screen wake lock.
+// "Terminer" on the last step, after a real cooking session, calls `onFinish` (the "faite N fois").
 import { h, icon } from "./dom.js";
 import { frac, scaleQuantity, servingsText } from "./quantities.js";
 import { timerButtons } from "./timer-tray.js";
+import { countsAsCooked } from "./cooks.js";
+import { ingredientTerms, splitByIngredients } from "./ingmatch.js";
 
 let current = null;   // {close()} of the overlay on screen
 
@@ -19,7 +22,7 @@ export function leaveCookMode() {
   if (current) current.close();
 }
 
-export function openKitchen(recipe, { servings, start = 0, onClose } = {}) {
+export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } = {}) {
   leaveCookMode();
   const steps = recipe.etapes;
   const people = servings || recipe.pour;
@@ -28,6 +31,11 @@ export function openKitchen(recipe, { servings, start = 0, onClose } = {}) {
   let showIngredients = false;
   const opener = document.activeElement;
   const appRoot = document.getElementById("root");
+  const openedAt = Date.now();
+  const ingTerms = ingredientTerms(recipe.ingredients);
+  // Step text with each ingredient it mentions coloured and underlined.
+  const withIngredients = (str) => splitByIngredients(str, ingTerms)
+    .map((p) => (p.ing ? h("span", { class: "k-ing", text: p.text }) : document.createTextNode(p.text)));
 
   // ---- screen wake lock (re-acquired when the tab comes back, the browser drops it when hidden)
   let wakeLock = null;
@@ -61,7 +69,7 @@ export function openKitchen(recipe, { servings, start = 0, onClose } = {}) {
 
   const ingList = recipe.ingredients.length
     ? h("ul", { class: "k-ing-list" }, recipe.ingredients.map((ing) => {
-      const qty = scaleQuantity(ing.quantite, factor);
+      const qty = scaleQuantity(ing.quantite, factor, ing.nom);
       return h("li", {}, qty ? h("strong", { text: `${qty} ` }) : null, ing.nom);
     }))
     : h("p", { class: "muted", text: "Aucun ingrédient." });
@@ -89,13 +97,13 @@ export function openKitchen(recipe, { servings, start = 0, onClose } = {}) {
     }
     const step = steps[index];
     counter.textContent = `Étape ${index + 1} / ${n}`;
-    text.textContent = step;
+    text.replaceChildren(...withIngredients(step));
     text.className = `k-text ${stepSizeClass(step)}`;
     prev.disabled = index === 0;
     nextLabel.textContent = index === n - 1 ? "Terminer" : "Suivant";
     [...progress.children].forEach((seg, i) => { seg.className = i < index ? "is-done" : i === index ? "is-current" : ""; });
     upNext.replaceChildren(...(index < n - 1
-      ? [h("span", { class: "k-next-label", text: "Ensuite" }), h("span", { text: steps[index + 1] })] : []));
+      ? [h("span", { class: "k-next-label", text: "Ensuite" }), h("span", {}, withIngredients(steps[index + 1]))] : []));
     const buttons = timerButtons(index, step, "k-timer-buttons");
     if (buttons) timersBox.append(buttons);
     stage.scrollTop = 0;
@@ -103,7 +111,7 @@ export function openKitchen(recipe, { servings, start = 0, onClose } = {}) {
 
   function go(delta) {
     const target = index + delta;
-    if (target >= steps.length) { close(); return; }
+    if (target >= steps.length) { close(countsAsCooked(Date.now() - openedAt)); return; }
     if (target < 0 || !steps.length) return;
     index = target;
     render();
@@ -135,7 +143,7 @@ export function openKitchen(recipe, { servings, start = 0, onClose } = {}) {
     if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) go(dx < 0 ? 1 : -1);
   }, { passive: true });
 
-  function close() {
+  function close(finished = false) {
     if (closed) return;
     closed = true;
     current = null;
@@ -148,6 +156,7 @@ export function openKitchen(recipe, { servings, start = 0, onClose } = {}) {
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
     if (onClose) onClose();
+    if (finished === true && onFinish) onFinish();
   }
 
   document.body.append(overlay);
@@ -155,7 +164,7 @@ export function openKitchen(recipe, { servings, start = 0, onClose } = {}) {
   if (appRoot) appRoot.inert = true;
   document.addEventListener("keydown", onKey);
   document.addEventListener("visibilitychange", onVisible);
-  current = { close };
+  current = { close: () => close() };
   render();
   overlay.focus({ preventScroll: true });
   keepAwake();
@@ -163,5 +172,5 @@ export function openKitchen(recipe, { servings, start = 0, onClose } = {}) {
     const el = document.documentElement;
     if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
   } catch { /* not supported (iPhone Safari): the overlay already fills the page */ }
-  return { close };
+  return { close: () => close() };
 }
