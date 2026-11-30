@@ -130,7 +130,7 @@ def test_invite_defaults_to_base_and_refuses_unknown_tiers(client, admin_headers
 
 def test_me_shows_room_used_and_allowed(client, settings, maman):
     me = client.get("/me", headers=maman).json()
-    assert me["recipes_used"] == 0 and me["recipes_limit"] == tiers.RECIPES_BASE
+    assert me["recipes_used"] == 0 and me["recipes_limit"] == tiers.RECIPE_LIMITS["base"]
     assert me["storage_used"] == 0 and me["storage_limit"] == settings.max_storage_mb * tiers.MB
     assert me["recipes_extra"] == 0 and me["storage_extra_mb"] == 0
 
@@ -164,3 +164,12 @@ def test_storage_limit_follows_the_extra(client, settings, admin_headers, maman)
     assert tiers.storage_limit(conn, uid, 1) == tiers.MB
     set_user(client, admin_headers, storage_extra_mb=3)
     assert tiers.storage_limit(conn, uid, 1) == 4 * tiers.MB
+
+
+def test_recipe_limit_follows_the_tier(client, admin_headers, maman):
+    assert tiers.RECIPE_LIMITS == {"base": 100, "plus": 5000}
+    assert client.get("/me", headers=maman).json()["recipes_limit"] == 100
+    set_user(client, admin_headers, tier="plus")
+    assert client.get("/me", headers=maman).json()["recipes_limit"] == 5000
+    set_user(client, admin_headers, tier="base", recipes_extra=20)
+    assert client.get("/me", headers=maman).json()["recipes_limit"] == 120

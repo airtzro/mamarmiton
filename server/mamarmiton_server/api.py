@@ -47,7 +47,7 @@ MAX_NOTES = 20000
 MAX_ITEMS = 300
 MAX_NUMBER = 1_000_000  # minutes / servings
 MAX_JSON_BODY = 2 * 1024 * 1024  # a maximal recipe is well under 2 MB
-MAX_RECIPES_PER_USER = tiers.RECIPES_BASE  # before what an admin adds for one person
+MAX_RECIPES_PER_USER: int | None = None  # None: the account's tier decides (tiers.RECIPE_LIMITS); tests patch it
 MAX_IMPORT_PHOTOS = 1000  # decoded under the write lock; cap the work one import can impose
 INVITE_KEY = "invite:"  # limiter key for invite-code guesses (":" cannot be in a username)
 

@@ -6,7 +6,7 @@ A tier says how many times a month the local model may structure an import for t
 - ``plus``: ``TIERS["plus"]`` AI imports per calendar month (UTC).
 
 An admin can add ``ai_extra`` credits on top of the tier, per month, for one person.
-Recipes and photo storage have server-wide limits (``RECIPES_BASE`` and the
+Recipes have a limit per tier (``RECIPE_LIMITS``) and photo storage a server-wide one (the
 ``MAMARMITON_MAX_STORAGE_MB`` setting); an admin can add ``recipes_extra`` and
 ``storage_extra_mb`` on top for one person. ``space`` says how much of it is used.
 
@@ -25,7 +25,7 @@ from mamarmiton_server import db
 TIERS: dict[str, int] = {"base": 0, "plus": 30}  # AI imports per month
 DEFAULT_TIER = "base"  # new accounts
 TIER_LABELS = {"base": "Base", "plus": "Plus"}
-RECIPES_BASE = 5000  # recipes one book may hold, before an admin adds more
+RECIPE_LIMITS: dict[str, int] = {"base": 100, "plus": 5000}  # recipes one book may hold, before an admin adds more
 MB = 1024 * 1024
 
 
@@ -68,8 +68,15 @@ def _extras(conn: sqlite3.Connection, user_id: int) -> tuple[int, int]:
     return (max(0, row[0] or 0), max(0, row[1] or 0)) if row else (0, 0)
 
 
-def recipe_limit(conn: sqlite3.Connection, user_id: int, base: int = RECIPES_BASE) -> int:
-    return base + _extras(conn, user_id)[0]
+def recipes_base(conn: sqlite3.Connection, user_id: int) -> int:
+    """Recipes this person's tier allows, before what an admin adds. Unknown tiers get the default's."""
+    row = conn.execute("SELECT tier FROM users WHERE id = ?", (user_id,)).fetchone()
+    return RECIPE_LIMITS.get(row["tier"] if row else DEFAULT_TIER, RECIPE_LIMITS[DEFAULT_TIER])
+
+
+def recipe_limit(conn: sqlite3.Connection, user_id: int, base: int | None = None) -> int:
+    """``base`` overrides the tier's limit (tests use it to make the limit tiny)."""
+    return (recipes_base(conn, user_id) if base is None else base) + _extras(conn, user_id)[0]
 
 
 def storage_limit(conn: sqlite3.Connection, user_id: int, base_mb: int) -> int:
@@ -77,10 +84,11 @@ def storage_limit(conn: sqlite3.Connection, user_id: int, base_mb: int) -> int:
     return (base_mb + _extras(conn, user_id)[1]) * MB
 
 
-def space(conn: sqlite3.Connection, user_id: int, storage_base_mb: int, recipes_base: int = RECIPES_BASE) -> dict:
+def space(conn: sqlite3.Connection, user_id: int, storage_base_mb: int, recipes_base_override: int | None = None) -> dict:
     """What the person (and the admin) sees about their room: recipes and photo bytes, used and allowed."""
     recipes_extra, storage_extra = _extras(conn, user_id)
-    return {"recipes_used": recipes_used(conn, user_id), "recipes_limit": recipes_base + recipes_extra,
+    return {"recipes_used": recipes_used(conn, user_id),
+            "recipes_limit": recipe_limit(conn, user_id, recipes_base_override),
             "recipes_extra": recipes_extra,
             "storage_used": storage_used(conn, user_id), "storage_limit": (storage_base_mb + storage_extra) * MB,
             "storage_extra_mb": storage_extra}

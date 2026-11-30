@@ -50,7 +50,7 @@ class AccountChange(BaseModel):
     is_admin: bool | None = None
     tier: Literal["base", "plus"] | None = None
     ai_extra: int | None = Field(default=None, ge=0, le=10000)  # extra AI imports per month
-    recipes_extra: int | None = Field(default=None, ge=0, le=100000)  # recipes on top of tiers.RECIPES_BASE
+    recipes_extra: int | None = Field(default=None, ge=0, le=100000)  # recipes on top of the tier's (tiers.RECIPE_LIMITS)
     storage_extra_mb: int | None = Field(default=None, ge=0, le=1_000_000)  # photo MB on top of the server setting
     reset_ai_month: bool = False  # forget this month's AI usage
     admin_password: str = Field(default="", max_length=security.MAX_PASSWORD)
