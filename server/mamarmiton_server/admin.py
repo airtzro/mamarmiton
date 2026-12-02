@@ -370,6 +370,26 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
         limiter.clear_user(target["username"])
         return {"username": target["username"], "password": password}
 
+    @app.post(f"{PREFIX}/users/{{username}}/reset-link")
+    def reset_link(username: str, body: PasswordConfirm, request: Request, admin: Admin, conn: Conn) -> dict:
+        """A one-time link for someone who forgot their password: they choose the new one themselves,
+        so nobody else ever knows it. Their current password keeps working until the link is used;
+        a newer link replaces this one."""
+        confirm_password(request, admin, body.admin_password)
+        target = account(conn, username)
+        if target["id"] == admin["id"]:
+            raise _error(409, "Pour votre propre compte, changez le mot de passe depuis « Mon compte ».")
+        token = security.new_token()
+        expires = datetime.now(timezone.utc) + timedelta(hours=settings.reset_hours)
+        with db.transaction(conn):
+            conn.execute("DELETE FROM password_resets WHERE user_id = ? OR expires_at <= ?", (target["id"], db.now()))
+            conn.execute("INSERT INTO password_resets (token_hash, user_id, created_by, created_at, expires_at) "
+                         "VALUES (?, ?, ?, ?, ?)", (security.sha256(token), target["id"], admin["id"], db.now(),
+                                                    expires.isoformat(timespec="microseconds")))
+        return {"username": target["username"], "display_name": target["display_name"],
+                "link": security.reset_link(settings.site_url, token),
+                "expires_at": expires.isoformat(timespec="seconds")}
+
     @app.post(f"{PREFIX}/users/{{username}}/delete")
     def delete_user(username: str, body: DeleteAccount, request: Request, admin: Admin, conn: Conn) -> dict:
         """Delete an account with its recipes and photos. Cannot be undone (except from a backup)."""

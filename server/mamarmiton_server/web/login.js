@@ -61,6 +61,10 @@ export function renderLogin(root, { message = "", invite: linkedCode = "", onDon
       mode === "register" ? terms.label : null,
       error,
       submit,
+      mode === "login" ? h("details", { class: "forgot" },
+        h("summary", { text: "Mot de passe oublié ?" }),
+        h("p", { class: "muted", text: "Demandez à la personne qui gère le carnet un lien pour choisir un nouveau mot de passe. "
+          + "Vos recettes ne sont pas touchées." })) : null,
       h("button", { class: "btn btn-link", type: "button",
         onClick: () => { mode = mode === "login" ? "register" : "login"; draw(""); },
         text: mode === "login" ? "J'ai un code d'invitation : créer un compte" : "J'ai déjà un compte : me connecter" }));
@@ -97,4 +101,63 @@ export function renderLogin(root, { message = "", invite: linkedCode = "", onDon
     (mode === "register" ? (invite.value ? display : invite) : username).focus();
   }
   draw();
+}
+
+/** "Choisir un nouveau mot de passe", opened by a reset link made in /admin (#/nouveau-mot-de-passe/<token>).
+ *  `onDone(user)` once the new password is set (this device is then signed in); `onCancel()` back to the login. */
+export function renderReset(root, { token: resetToken, onDone, onCancel }) {
+  hit("reset_link_open");
+  const card = h("div", { class: "login-card" });
+  clear(root).append(h("main", { class: "login", id: "main" },
+    h("div", { class: "login-brand" },
+      h("img", { src: "/app/icon.svg", alt: "", width: 72, height: 72, class: "login-logo" }),
+      h("h1", { class: "serif", text: "Mamarmiton" })),
+    card,
+    legalLinks("legal-links login-legal")));
+  document.title = "Nouveau mot de passe · Mamarmiton";
+  const back = () => h("button", { class: "btn btn-link", type: "button", onClick: onCancel, text: "Aller à la page de connexion" });
+  clear(card).append(h("p", { class: "muted", role: "status", text: "Vérification du lien…" }));
+
+  api.resetCheck(resetToken).then((who) => {
+    const password = h("input", { type: "password", name: "password", autocomplete: "new-password", required: true });
+    const confirm = h("input", { type: "password", name: "confirm", autocomplete: "new-password", required: true });
+    // lets the browser's password manager save the new password under the right name
+    const username = h("input", { type: "text", name: "username", autocomplete: "username", value: who.username,
+      readOnly: true, hidden: true });
+    const error = h("p", { class: "form-error", role: "alert" });
+    const submit = h("button", { class: "btn btn-primary btn-big", type: "submit", text: "Enregistrer le mot de passe" });
+    const form = h("form", { class: "stack", novalidate: true },
+      h("h2", { class: "serif", text: "Nouveau mot de passe" }),
+      h("p", {}, "Pour le compte de ", h("strong", { text: who.display_name || who.username }),
+        h("span", { class: "muted", text: ` (@${who.username})` }), "."),
+      username,
+      field("Nouveau mot de passe", password, "Au moins 8 caractères. Une phrase facile à retenir marche très bien."),
+      field("Nouveau mot de passe (encore une fois)", confirm),
+      showPasswordToggle(password, confirm),
+      h("p", { class: "muted", text: "Vos autres appareils seront déconnectés : ils vous redemanderont ce nouveau mot de passe." }),
+      error, submit, back());
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      error.textContent = "";
+      if (!password.value) { error.textContent = "Choisissez un mot de passe."; return; }
+      if (password.value !== confirm.value) { error.textContent = "Les deux mots de passe ne sont pas identiques."; return; }
+      await busy(submit, async () => {
+        try {
+          const result = await api.resetPassword(resetToken, password.value, deviceName());
+          token.set(result.token);
+          onDone(result.user);
+        } catch (e) {
+          error.textContent = e.message;
+          if (e.status === 404) { password.disabled = true; confirm.disabled = true; submit.disabled = true; }
+        }
+      });
+    });
+    clear(card).append(form);
+    password.focus();
+  }).catch((e) => {
+    clear(card).append(h("div", { class: "stack" },
+      h("h2", { class: "serif", text: "Lien plus valable" }),
+      h("p", { role: "alert", text: e.message }),
+      h("button", { class: "btn btn-primary btn-big", type: "button", onClick: onCancel, text: "Aller à la page de connexion" })));
+  });
 }

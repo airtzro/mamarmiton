@@ -11,7 +11,7 @@ export const EVENTS = [
   "tag_filter", "tag_add", "share_create", "sync_conflict_shown", "update_banner_click",
   "backup_export", "backup_import", "install_help", "install_done",
   "book_open", "book_export", "book_locked",
-  "invite_link_open",
+  "invite_link_open", "sort_most_cooked", "reset_link_open",
 ];
 export const ACTIVE = "active";  // 1 per day: "the app was used today"
 export const EXPLANATION =

@@ -3,6 +3,8 @@ import { busy, confirmDialog, openDialog, toast } from "../ui.js";
 import { adminApi, action, failed, field, loading, pageHead, pill, showSecret, withPassword } from "./kit.js";
 import { ago, bytes, dateTime, passwordMessage, plural, shortDate } from "./format.js";
 import { newInvite } from "./overview.js";
+import { linkPanel } from "../invite-ui.js";
+import { resetMessage } from "../invitelink.js";
 
 export async function renderUsers(main, ctx) {
   loading(main);
@@ -163,6 +165,27 @@ function manage(user, reload) {
         });
       });
 
+      // preferred: the person chooses the new password themselves, nobody else knows it
+      const resetLinkBtn = action("Lien pour un nouveau mot de passe", async () => {
+        const r = await withPassword({
+          title: "Mot de passe oublié",
+          message: `Un lien à usage unique, valable 24 h, permet à « ${user.username} » de choisir un nouveau mot de passe. `
+            + "Son mot de passe actuel marche jusqu'à ce que le lien serve ; ensuite, ses autres appareils sont déconnectés.",
+          confirmText: "Créer le lien",
+          task: (pw) => adminApi.resetLink(user.username, pw),
+        });
+        if (!r) return;
+        openDialog({
+          title: "Lien pour un nouveau mot de passe",
+          build: (close) => h("div", { class: "stack" },
+            h("p", { text: `Pour « ${r.username} ». Envoyez-lui le lien, ou faites-lui scanner le code QR.` }),
+            linkPanel({ link: r.link, message: resetMessage(r.username, r.link, r.expires_at),
+              qrLabel: "Code QR du lien pour un nouveau mot de passe", shareTitle: "Mamarmiton : nouveau mot de passe" }),
+            h("p", { class: "hint", text: "Il ne sera plus affiché : le serveur n'en garde qu'une empreinte. Un nouveau lien remplace celui-ci." }),
+            h("div", { class: "row end" }, h("button", { class: "btn btn-primary", type: "button", onClick: close, text: "J'ai noté" }))),
+        });
+      }, { iconName: "key" });
+
       const resetBtn = action("Nouveau mot de passe provisoire", async () => {
         const r = await withPassword({
           title: "Mot de passe oublié",
@@ -227,7 +250,7 @@ function manage(user, reload) {
         h("h3", { class: "serif", text: "Actions" }),
         user.is_me
           ? h("p", { class: "hint", text: "C'est votre compte : changez votre mot de passe depuis « Mon compte » dans le carnet." })
-          : h("div", { class: "row wrap" }, resetBtn, signOutAll),
+          : h("div", { class: "row wrap" }, resetLinkBtn, resetBtn, signOutAll),
         user.is_me ? null : h("div", { class: "danger-zone stack-tight" },
           h("h3", { class: "serif" }, icon("trash", 20), " Zone sensible"),
           h("div", { class: "row wrap" }, adminToggle, deleteBtn)));

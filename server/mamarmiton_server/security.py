@@ -76,6 +76,11 @@ def invite_link(site_url: str, code: str) -> str:
     return f"{site_url.rstrip('/')}/#/invitation/{code}"
 
 
+def reset_link(site_url: str, token: str) -> str:
+    """The one-time link to choose a new password (read by web/invitelink.js). In the fragment, like invites."""
+    return f"{site_url.rstrip('/')}/#/nouveau-mot-de-passe/{token}"
+
+
 def normalize_invite(code: str) -> str:
     raw = re.sub(r"[^A-Za-z0-9]", "", code).upper()
     return "-".join(raw[i:i + 4] for i in range(0, len(raw), 4))

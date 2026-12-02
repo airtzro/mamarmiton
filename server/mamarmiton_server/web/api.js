@@ -92,6 +92,8 @@ const user = (name) => encodeURIComponent(name);
 export const api = {
   login: (username, password, device) => json(request("POST", "/auth/login", { json: { username, password, device }, auth: false })),
   register: (body) => json(request("POST", "/auth/register", { json: body, auth: false })),
+  resetCheck: (token) => json(request("POST", "/auth/reset/check", { json: { token }, auth: false })),
+  resetPassword: (token, password, device) => json(request("POST", "/auth/reset", { json: { token, password, device }, auth: false })),
   logout: () => request("POST", "/auth/logout"),
   me: () => json(request("GET", "/me")),
   myStats: () => json(request("GET", "/me/stats")),

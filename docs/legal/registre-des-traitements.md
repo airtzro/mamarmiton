@@ -19,9 +19,9 @@ Durées appliquées automatiquement par le code : sessions 90 jours sans usage ;
 | Finalité | Créer un compte sur invitation, authentifier, garder la session ouverte. |
 | Base légale | Contrat (art. 6.1.b) ; invitations : intérêt légitime (6.1.f) à réserver l'accès. |
 | Personnes | Membres. |
-| Données | Nom d'utilisateur, prénom affiché, empreinte Argon2id du mot de passe, admin oui/non, formule (base/plus), crédits IA, date de création, version et date d'acceptation des CGU ; sessions (empreinte du jeton, appareil = « Navigateur web », dates) ; invitations (empreinte, créateur, note, formule, expiration, compte qui l'a utilisée). |
+| Données | Nom d'utilisateur, prénom affiché, empreinte Argon2id du mot de passe, admin oui/non, formule (base/plus), crédits IA, date de création, version et date d'acceptation des CGU ; sessions (empreinte du jeton, appareil = « Navigateur web », dates) ; invitations (empreinte, créateur, note, formule, expiration, compte qui l'a utilisée) ; liens « nouveau mot de passe » (empreinte, compte, admin qui l'a créé, expiration). |
 | Destinataires | Le membre ; les autres membres voient nom d'utilisateur et prénom (`GET /users`, pour choisir avec qui partager) ; l'administrateur (écran admin). |
-| Durée | Jusqu'à suppression du compte ; sessions 90 jours sans usage ; invitations expirées non utilisées effacées au nettoyage. |
+| Durée | Jusqu'à suppression du compte ; sessions 90 jours sans usage ; invitations expirées non utilisées effacées au nettoyage ; liens « nouveau mot de passe » effacés dès qu'ils servent, sont remplacés ou expirent (24 h par défaut). |
 | Sécurité | Mesures communes. |
 
 ## 2. Recettes, photos et partage

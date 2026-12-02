@@ -21,7 +21,7 @@ EVENTS = (
     "tag_filter", "tag_add", "share_create", "sync_conflict_shown", "update_banner_click",
     "backup_export", "backup_import", "install_help", "install_done",
     "book_open", "book_export", "book_locked",
-    "invite_link_open",
+    "invite_link_open", "sort_most_cooked", "reset_link_open",
 )
 ACTIVE = "active"  # one per device and day: how many devices were used that day
 ALLOWED = frozenset(EVENTS) | {ACTIVE}

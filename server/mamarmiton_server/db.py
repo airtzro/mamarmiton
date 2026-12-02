@@ -290,6 +290,20 @@ def _m12_cook_duration(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE cooks ADD COLUMN duration_s INTEGER")
 
 
+def _m13_password_resets(conn: sqlite3.Connection) -> None:
+    """One-time links to choose a new password, made by an admin for someone who forgot theirs.
+    Only the SHA-256 of the token is kept. A row goes away when the link is used, when a newer
+    link is made for the same person, or once it has expired (cleaned when links are made or read)."""
+    conn.execute("""CREATE TABLE password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+)""")
+    conn.execute("CREATE INDEX password_resets_user ON password_resets(user_id)")
+
+
 # Ordered, append-only: (version, function(conn)). Never edit or reorder a released migration.
 # A migration runs inside the transaction that also bumps ``user_version``: just execute SQL,
 # never commit. See "Schema migrations" in server/README.md.
@@ -306,6 +320,7 @@ MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (10, _m10_terms_acceptance),
     (11, _m11_space_extras),
     (12, _m12_cook_duration),
+    (13, _m13_password_resets),
 ]
 
 

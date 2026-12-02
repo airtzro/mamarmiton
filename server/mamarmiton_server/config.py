@@ -20,6 +20,8 @@ class Settings:
     # a session token stays valid this long after its last use
     token_idle_days: int = field(default_factory=lambda: _int("MAMARMITON_TOKEN_IDLE_DAYS", 90))
     invite_days: int = field(default_factory=lambda: _int("MAMARMITON_INVITE_DAYS", 7))
+    # a "choose a new password" link made by an admin works once, for this long
+    reset_hours: int = field(default_factory=lambda: _int("MAMARMITON_RESET_HOURS", 24))
     max_image_mb: int = field(default_factory=lambda: _int("MAMARMITON_MAX_IMAGE_MB", 15))
     max_images_per_recipe: int = field(default_factory=lambda: _int("MAMARMITON_MAX_IMAGES", 20))
     # total photo bytes one account may store, so a single user cannot fill the NAS disk

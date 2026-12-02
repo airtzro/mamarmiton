@@ -34,6 +34,8 @@ export const EVENT_LABELS = {
   book_export: "Imprimer le livre de recettes (Plus)",
   book_locked: "Livre de recettes demandé sans l'offre Plus",
   invite_link_open: "Lien d'invitation ouvert",
+  sort_most_cooked: "Trier par « Plus cuisinées »",
+  reset_link_open: "Lien « nouveau mot de passe » ouvert",
 };
 
 export const eventLabel = (event) => EVENT_LABELS[event] || event;

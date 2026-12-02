@@ -2,7 +2,8 @@
 
 export const DISH_TYPES = ["Entrée", "Plat", "Accompagnement", "Dessert", "Pain"];
 export const COOKING_TYPES = ["Four", "Poêle", "Casserole", "Vapeur", "Micro-ondes", "Sans cuisson"];
-export const SORTS = ["Favoris d'abord", "Nom (A → Z)", "Plus rapides", "Plus récentes"];
+export const SORTS = ["Favoris d'abord", "Nom (A → Z)", "Plus rapides", "Plus récentes", "Plus cuisinées"];
+export const MOST_COOKED = "Plus cuisinées";
 
 export function fold(text) {
   return String(text ?? "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase().trim();
@@ -82,6 +83,11 @@ export function sortRecipes(recipes, how = SORTS[0]) {
   if (how === "Nom (A → Z)") return list;
   if (how === "Plus rapides") return list.sort((a, b) => totalTime(a) - totalTime(b));
   if (how === "Plus récentes") return list.sort((a, b) => (a.cree_le < b.cree_le ? 1 : a.cree_le > b.cree_le ? -1 : 0));
+  // the ones I make most (kitchen mode "Terminer"); a tie goes to the one made last, then the name
+  if (how === MOST_COOKED) {
+    return list.sort((a, b) => (b.cooked || 0) - (a.cooked || 0)
+      || ((a.cooked_last || "") < (b.cooked_last || "") ? 1 : (a.cooked_last || "") > (b.cooked_last || "") ? -1 : 0));
+  }
   return list.sort((a, b) => Number(!!b.favori) - Number(!!a.favori));
 }
 

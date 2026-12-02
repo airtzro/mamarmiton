@@ -81,7 +81,7 @@ or proxy logs.
 | Section | What you can do |
 |---|---|
 | Vue d'ensemble | what needs attention (unread messages, old backup, no restore drill this quarter, full disk, lockouts), counts, storage, server version and settings |
-| Comptes | every account with recipe/photo counts, devices, last activity and shares; rename, sign out one device or all, temporary password for someone who forgot theirs, grant/remove admin, delete an account |
+| Comptes | every account with recipe/photo counts, devices, last activity and shares; rename, sign out one device or all, a one-time link (with QR code) for someone who forgot their password, so they choose the new one themselves (valid `MAMARMITON_RESET_HOURS`, default 24; a temporary password is still there as a fallback), grant/remove admin, delete an account |
 | Invitations | create an invitation (link, QR code and a ready-to-send message), see which codes were used and by whom, cancel a code |
 | Messages | the "Signaler un problème" reports with their log; mark read, delete |
 | Utilisation | the anonymous usage counters per week, least used first, and "Rayons corrigés": the ingredient words people moved to another aisle (what the built-in aisle lists in `web/shopping.js` get wrong) |

@@ -14,6 +14,7 @@ export const adminApi = {
   sessions: (name) => json(request("GET", `${A}/users/${u(name)}/sessions`)),
   revokeSession: (name, id) => request("DELETE", `${A}/users/${u(name)}/sessions/${u(id)}`),
   signOutEverywhere: (name) => json(request("POST", `${A}/users/${u(name)}/signout`)),
+  resetLink: (name, admin_password) => json(request("POST", `${A}/users/${u(name)}/reset-link`, { json: { admin_password } })),
   resetPassword: (name, admin_password) => json(request("POST", `${A}/users/${u(name)}/password`, { json: { admin_password } })),
   deleteUser: (name, admin_password, confirm_username) =>
     json(request("POST", `${A}/users/${u(name)}/delete`, { json: { admin_password, confirm_username } })),

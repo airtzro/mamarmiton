@@ -169,3 +169,16 @@ test("the invitation message leads with the link and keeps the code as a fallbac
   const old = inviteMessage("ABCD", "https://example.org", "2026-12-04T08:50:00Z");
   assert.match(old, /Ouvre https:\/\/example\.org\//);
 });
+
+test("password-reset links: the token is read back only when it looks like one", async () => {
+  const { resetFromHash, resetMessage } = await import("../../mamarmiton_server/web/invitelink.js");
+  const token = "Ab3_-xYz0123456789abcdefGHIJKLmnop";
+  assert.equal(resetFromHash(`#/nouveau-mot-de-passe/${token}`), token);
+  assert.equal(resetFromHash("#/nouveau-mot-de-passe/court"), "");
+  assert.equal(resetFromHash("#/nouveau-mot-de-passe/abc%20def<script>aaaaaaaaaaaaaa"), "");
+  assert.equal(resetFromHash(`#/invitation/${token}`), "");
+  const msg = resetMessage("maman", `https://x.example/#/nouveau-mot-de-passe/${token}`, "2026-12-04T08:50:00Z");
+  assert.match(msg, /« maman »/);
+  assert.ok(msg.includes(token));
+  assert.match(msg, /une fois/);
+});

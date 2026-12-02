@@ -73,7 +73,7 @@ Goal: **activation and retention** inside one family, with no support from the d
 |---|---|
 | **Invite links and QR codes** created from the app, not the server command line (links + QR shipped 2026-12-02, counted by `invite_link_open`). Still to do: **the keeper invites her children herself** (today only admins can create invitations). | Activation, support cost |
 | **First-run onboarding**: on the desktop, offer "import my existing book" on first login; on the web, an empty state that explains the next step | Activation |
-| **Password reset without SSH**: an admin or family-owner button that makes a one-time reset link | Support cost |
+| **Password reset without SSH**: an admin or family-owner button that makes a one-time reset link (admin button shipped 2026-12-02, counted by `reset_link_open`; family owners still to do, with the keeper invites) | Support cost |
 
 Exit criterion: the activation and retention targets above are met for one family for 8 weeks.
 

@@ -1,7 +1,8 @@
 import { servingsText } from "./quantities.js";
 import { h, icon, clear, append } from "./dom.js";
 import { allRecipes, canEdit, displayName, photos, setFavorite, state } from "./state.js";
-import { DISH_TYPES, SORTS, formatMinutes, search, tagCounts, totalTime } from "./search.js";
+import { DISH_TYPES, MOST_COOKED, SORTS, formatMinutes, search, tagCounts, totalTime } from "./search.js";
+import { showCooks } from "./cooks.js";
 import { fold } from "./search.js";
 import { toast } from "./ui.js";
 import { hit } from "./usage.js";
@@ -61,7 +62,7 @@ export function ingredientPreview(recipe, max = 6) {
 }
 
 /** One recipe in the list: an index card with a dish-coloured edge, and the first photo beside it when there is one. */
-function recipeCard(recipe, refresh) {
+function recipeCard(recipe, refresh, withCooks = false) {
   const photo = recipe.images.length > 0;
   const star = h("button", {
     class: `fav-btn${recipe.favori ? " is-on" : ""}`, type: "button", "aria-pressed": String(recipe.favori),
@@ -77,7 +78,9 @@ function recipeCard(recipe, refresh) {
       h("p", { class: "meta" },
         h("span", { class: "meta-item rc-dish" }, h("span", { class: "dish-dot", "aria-hidden": "true" }), recipe.type_plat),
         time ? h("span", { class: "meta-item" }, icon("clock", 16), formatMinutes(time)) : null,
-        h("span", { class: "meta-item" }, icon("users", 16), servingsText(recipe.pour, recipe.pour_unite, true))),
+        h("span", { class: "meta-item" }, icon("users", 16), servingsText(recipe.pour, recipe.pour_unite, true)),
+        withCooks && recipe.cooked
+          ? h("span", { class: "meta-item" }, icon("chef", 16), recipe.cooked === 1 ? "Faite 1 fois" : `Faite ${recipe.cooked} fois`) : null),
       recipe.access !== "owner"
         ? h("p", { class: "owner" }, `De ${displayName(recipe.owner)}`, recipe.access === "read" ? ", en lecture seule" : ", modifiable")
         : null),
@@ -210,7 +213,9 @@ export function renderHome(main, { onNew, onImport, canImport }) {
     count.textContent = !all.length ? "" : filtered ? `${plural(shown.length, "recette")} sur ${all.length}` : plural(shown.length, "recette");
     resultsBar.hidden = !all.length;
 
-    clear(list).append(...shown.map((r) => recipeCard(r, draw)));
+    // sorted by "Plus cuisinées": each card says how many times (unless hidden in Mon compte)
+    const withCooks = f.sort === MOST_COOKED && showCooks();
+    clear(list).append(...shown.map((r) => recipeCard(r, draw, withCooks)));
     clear(empty);
     if (!shown.length) {
       if (!all.length) {
@@ -238,7 +243,7 @@ export function renderHome(main, { onNew, onImport, canImport }) {
     clearTimeout(timer);
     timer = setTimeout(() => { f.text = searchInput.value; if (f.text.trim()) hit("search"); draw(); }, 120);
   });
-  sortSelect.addEventListener("change", () => { f.sort = sortSelect.value; draw(); });
+  sortSelect.addEventListener("change", () => { f.sort = sortSelect.value; if (f.sort === MOST_COOKED) hit("sort_most_cooked"); draw(); });
   draw();
   return { update: draw };
 }

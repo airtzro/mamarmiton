@@ -186,6 +186,74 @@ def test_reset_password(client, admin_headers, maman):
                        headers=admin_headers).status_code == 409
 
 
+NEW_PW = "Un-Nouveau-Mot-2026"
+
+
+def reset_token(client, admin_headers, who="maman"):
+    r = client.post(f"/admin/api/users/{who}/reset-link", json={"admin_password": PASSWORD}, headers=admin_headers)
+    assert r.status_code == 200, r.text
+    link = r.json()["link"]
+    # the token rides in the fragment (never sent to a server), on the public site address
+    assert link.startswith(f"{Settings().site_url}/#/nouveau-mot-de-passe/")
+    return link.rsplit("/", 1)[1]
+
+
+def test_reset_link_lets_the_person_choose_a_password_once(client, settings, admin_headers, maman):
+    assert client.post("/admin/api/users/maman/reset-link", json={"admin_password": "nope"},
+                       headers=admin_headers).status_code == 403
+    assert client.post("/admin/api/users/admin/reset-link", json={"admin_password": PASSWORD},
+                       headers=admin_headers).status_code == 409  # own account: "Mon compte"
+    token = reset_token(client, admin_headers)
+    # only the hash is stored, and the old password still works until the link is used
+    assert rows(settings, "SELECT COUNT(*) FROM password_resets WHERE token_hash = ?", security.sha256(token))[0][0] == 1
+    assert not rows(settings, "SELECT 1 FROM password_resets WHERE token_hash = ?", token)
+    assert client.post("/auth/login", json={"username": "maman", "password": PASSWORD}).status_code == 200
+
+    check = client.post("/auth/reset/check", json={"token": token})
+    assert check.status_code == 200 and check.json()["username"] == "maman"
+    weak = client.post("/auth/reset", json={"token": token, "password": "abc"})
+    assert weak.status_code == 422
+    assert client.post("/auth/reset/check", json={"token": token}).status_code == 200  # still valid after a refused password
+
+    r = client.post("/auth/reset", json={"token": token, "password": NEW_PW, "device": "Navigateur web"})
+    assert r.status_code == 200, r.text
+    assert r.json()["user"]["username"] == "maman"
+    assert client.get("/me", headers={"Authorization": f"Bearer {r.json()['token']}"}).status_code == 200
+    assert client.get("/me", headers=maman).status_code == 401  # every other device signed out
+    assert client.post("/auth/login", json={"username": "maman", "password": PASSWORD}).status_code == 401
+    assert client.post("/auth/login", json={"username": "maman", "password": NEW_PW}).status_code == 200
+    # used: gone
+    assert client.post("/auth/reset", json={"token": token, "password": "Encore-Un-Autre-2026"}).status_code == 404
+    assert not rows(settings, "SELECT 1 FROM password_resets")
+
+
+def test_a_new_reset_link_replaces_the_old_and_links_expire(client, settings, admin_headers, maman):
+    first = reset_token(client, admin_headers)
+    second = reset_token(client, admin_headers)
+    assert client.post("/auth/reset/check", json={"token": first}).status_code == 404
+    assert client.post("/auth/reset/check", json={"token": second}).status_code == 200
+    conn = sqlite3.connect(settings.db_path)
+    conn.execute("UPDATE password_resets SET expires_at = '2000-01-01T00:00:00+00:00'")
+    conn.commit(); conn.close()
+    assert client.post("/auth/reset", json={"token": second, "password": NEW_PW}).status_code == 404
+    assert not rows(settings, "SELECT 1 FROM password_resets")  # expired rows are cleaned
+
+
+def test_reset_link_guesses_are_rate_limited(client, admin_headers, maman):
+    codes = [client.post("/auth/reset/check", json={"token": f"guess{i}"}).status_code for i in range(5)]
+    assert codes[:3] == [404, 404, 404] and codes[-1] == 429
+    token = reset_token(client, admin_headers)
+    assert client.post("/auth/reset", json={"token": token, "password": NEW_PW}).status_code == 429  # same IP, still blocked
+
+
+def test_reset_links_go_with_the_account(client, settings, admin_headers, maman):
+    reset_token(client, admin_headers)
+    r = client.post("/admin/api/users/maman/delete", json={"admin_password": PASSWORD, "confirm_username": "maman"},
+                    headers=admin_headers)
+    assert r.status_code == 200
+    assert not rows(settings, "SELECT 1 FROM password_resets")
+
+
 def test_password_confirmation_is_rate_limited(client, admin_headers, maman):
     codes = [client.post("/admin/api/users/maman/password", json={"admin_password": "bad"},
                          headers=admin_headers).status_code for _ in range(4)]

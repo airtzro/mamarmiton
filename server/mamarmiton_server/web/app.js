@@ -5,7 +5,7 @@ import { h, icon, clear } from "./dom.js";
 import { hydrate, pendingCount, persist, resetState, state, sync } from "./state.js";
 import * as store from "./offline.js";
 import { hasOpenDialog, initTheme, isDark, setBanner, setOffline, toast, toggleTheme } from "./ui.js";
-import { renderLogin } from "./login.js";
+import { renderLogin, renderReset } from "./login.js";
 import { renderHome } from "./home.js";
 import { renderDetail } from "./detail.js";
 import { renderBook } from "./bookview.js";
@@ -20,7 +20,7 @@ import { forgetImportStatus, importStatus, loadImportStatus, openImportDialog } 
 import { initTextSize } from "./textsize.js";
 import { setPendingDraft, takePendingDraft } from "./importlogic.js";
 import { askForTermsIfNeeded } from "./terms-ui.js";
-import { inviteFromHash } from "./invitelink.js";
+import { inviteFromHash, resetFromHash } from "./invitelink.js";
 
 const root = document.getElementById("root");
 let view = null;       // {update()} of the screen showing
@@ -89,9 +89,12 @@ function forgetPhotosOnDevice() {
 // an invitation link (#/invitation/CODE): read once at load and taken out of the address bar. The sign-up
 // form opens with it until someone signs in or up (also after signing out, for a device already signed in).
 let pendingInvite = inviteFromHash(location.hash);
-if (pendingInvite) history.replaceState(null, "", location.pathname + location.search);
+// a password-reset link (#/nouveau-mot-de-passe/TOKEN, made in /admin): the same, for "choose a new password"
+let pendingReset = resetFromHash(location.hash);
+if (pendingInvite || pendingReset) history.replaceState(null, "", location.pathname + location.search);
 
 function showLogin(message = "", invite = pendingInvite) {
+  if (pendingReset) { showReset(); return; }
   loggedIn = false;
   termsChecked = false;
   clearInterval(timer);
@@ -105,6 +108,18 @@ function showLogin(message = "", invite = pendingInvite) {
   document.querySelectorAll("dialog").forEach((d) => d.close());
   if (location.hash && location.hash !== "#/") history.replaceState(null, "", location.pathname);
   renderLogin(root, { message, invite, onDone: (user) => { pendingInvite = ""; start(user); } });
+}
+
+// signed out (as showLogin does), then the reset screen; the link is spent once it worked or was given up
+function showReset() {
+  const resetToken = pendingReset;
+  pendingReset = "";
+  showLogin();
+  renderReset(root, {
+    token: resetToken,
+    onDone: (user) => { pendingInvite = ""; start(user); },
+    onCancel: () => showLogin(),
+  });
 }
 
 watchErrors();
@@ -140,7 +155,11 @@ let inviteNoticeShown = false;
 async function start(user) {
   state.me = user;
   loggedIn = true;
-  if (pendingInvite && !inviteNoticeShown) {
+  if (pendingReset && !inviteNoticeShown) {
+    inviteNoticeShown = true;  // opened a reset link while already signed in on this device
+    toast("Ce lien sert à choisir un nouveau mot de passe. Pour l'utiliser ici, déconnectez-vous d'abord "
+      + "(Mon compte) : la page s'ouvrira ensuite.", "info", { text: "OK", onClick: () => {} });
+  } else if (pendingInvite && !inviteNoticeShown) {
     inviteNoticeShown = true;  // opened an invitation link while already signed in on this device
     toast("Ce lien d'invitation sert à créer un nouveau compte. Pour l'utiliser ici, déconnectez-vous d'abord "
       + "(Mon compte) : le formulaire s'ouvrira avec le code.", "info", { text: "OK", onClick: () => {} });
@@ -337,7 +356,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
     const user = await api.me();
     await start(user);
   } catch (e) {
-    if (e.status === 401) { showLogin(pendingInvite ? "" : "Votre session a expiré. Reconnectez-vous."); return; }
+    if (e.status === 401) { showLogin(pendingInvite || pendingReset ? "" : "Votre session a expiré. Reconnectez-vous."); return; }
     if (e.offline || e.status === 0) {
       clear(root).append(h("main", { class: "login", id: "main" }, h("div", { class: "login-card stack" },
         h("h1", { class: "serif", text: "Mamarmiton" }),

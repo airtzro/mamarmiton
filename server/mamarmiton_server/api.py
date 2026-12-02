@@ -50,6 +50,7 @@ MAX_JSON_BODY = 2 * 1024 * 1024  # a maximal recipe is well under 2 MB
 MAX_RECIPES_PER_USER: int | None = None  # None: the account's tier decides (tiers.RECIPE_LIMITS); tests patch it
 MAX_IMPORT_PHOTOS = 1000  # decoded under the write lock; cap the work one import can impose
 INVITE_KEY = "invite:"  # limiter key for invite-code guesses (":" cannot be in a username)
+RESET_KEY = "reset:"    # limiter key for password-reset link guesses
 
 TERMS_REQUIRED_MSG = "Vous devez accepter les conditions d'utilisation et la politique de confidentialité."
 NO_VARIANT_MSG = "La personne qui vous a partagé cette recette ne permet pas d'en faire des variantes."
@@ -200,6 +201,15 @@ class TermsAcceptance(BaseModel):
 
 class AccountDeletion(BaseModel):
     password: str = Field(max_length=security.MAX_PASSWORD)
+
+
+class ResetCheck(BaseModel):
+    token: str = Field(max_length=100)
+
+
+class PasswordReset(ResetCheck):
+    password: str = Field(max_length=security.MAX_PASSWORD)
+    device: str = Field(default="", max_length=100)
 
 
 class PasswordChange(BaseModel):
@@ -683,6 +693,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                          (security.hash_password(body.password), user["id"]))
         token = _open_session(conn, user["id"], body.device)
+        return {"token": token, "user": {"username": user["username"], "display_name": user["display_name"],
+                                         "is_admin": bool(user["is_admin"]), **terms_of(user["terms_version"])}}
+
+    # ------------------------------------------------ password reset links (made in /admin)
+    RESET_GONE = ("Ce lien n'est plus valable : il a déjà servi, a expiré ou a été remplacé. "
+                  "Demandez-en un nouveau à la personne qui gère le carnet.")
+
+    def reset_row(conn: sqlite3.Connection, token: str, ip: str) -> sqlite3.Row:
+        """The account a reset link is for. Unknown links count as guesses (POST: the token stays out of logs)."""
+        wait = limiter.retry_after(ip, RESET_KEY)
+        if wait:
+            raise HTTPException(429, "Trop d'essais. Réessayez plus tard.", headers={"Retry-After": str(wait)})
+        row = conn.execute("SELECT u.*, r.expires_at AS reset_expires FROM password_resets r "
+                           "JOIN users u ON u.id = r.user_id WHERE r.token_hash = ?",
+                           (security.sha256(token),)).fetchone()
+        if row is None:
+            limiter.failed(ip, RESET_KEY)
+            raise _error(404, RESET_GONE)
+        return row
+
+    @app.post("/auth/reset/check")
+    def reset_check(body: ResetCheck, request: Request, conn: Conn) -> dict:
+        """Whom a reset link is for, to greet them by name before they choose a password."""
+        conn.execute("DELETE FROM password_resets WHERE expires_at <= ?", (db.now(),))
+        row = reset_row(conn, body.token, client_ip(request))
+        return {"username": row["username"], "display_name": row["display_name"], "expires_at": row["reset_expires"]}
+
+    @app.post("/auth/reset")
+    def reset_password(body: PasswordReset, request: Request, conn: Conn) -> dict:
+        """Choose a new password with a one-time link. Signs out every device, then signs this one in."""
+        ip = client_ip(request)
+        # outside the transaction below, which a refused link rolls back
+        conn.execute("DELETE FROM password_resets WHERE expires_at <= ?", (db.now(),))
+        with db.transaction(conn):
+            user = reset_row(conn, body.token, ip)
+            problem = security.password_problem(body.password, user["username"])
+            if problem:
+                raise _error(422, problem)  # the link stays valid: they can try another password
+            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                         (security.hash_password(body.password), user["id"]))
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
+            conn.execute("DELETE FROM password_resets WHERE user_id = ?", (user["id"],))
+            token = _open_session(conn, user["id"], body.device)
+        limiter.clear_user(user["username"])  # a lock-out from forgotten-password guesses ends here
         return {"token": token, "user": {"username": user["username"], "display_name": user["display_name"],
                                          "is_admin": bool(user["is_admin"]), **terms_of(user["terms_version"])}}
 

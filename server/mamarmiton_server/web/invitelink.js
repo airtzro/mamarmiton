@@ -1,4 +1,6 @@
-// Invitation links: <site>/#/invitation/ABCD-EFGH-JKLM-NPQR opens the sign-up form with the code filled in.
+// Links that carry a secret in the URL fragment:
+//  - invitations: <site>/#/invitation/ABCD-EFGH-JKLM-NPQR opens the sign-up form with the code filled in;
+//  - password resets: <site>/#/nouveau-mot-de-passe/<token> opens "choose a new password" (made in /admin).
 // The code rides in the URL fragment, which the browser never sends: it stays out of the server and proxy
 // logs and out of the Referer header. Pure (no DOM), so node tests it.
 
@@ -41,5 +43,28 @@ export function inviteMessage(code, origin, expiresAt, link = "") {
       : [`1. Ouvre ${site}/.`, "2. Choisis « J'ai un code d'invitation : créer un compte ».", `3. Entre ce code : ${code}`]),
     "",
     when ? `L'invitation ne sert qu'une fois et marche jusqu'au ${when}.` : "L'invitation ne sert qu'une fois.",
+  ].join("\n");
+}
+
+const RESET_PREFIX = "#/nouveau-mot-de-passe/";
+
+/** The token carried by a password-reset link's hash, or "" (tokens are URL-safe base64, see security.new_token). */
+export function resetFromHash(hash) {
+  if (typeof hash !== "string" || !hash.startsWith(RESET_PREFIX)) return "";
+  const token = hash.slice(RESET_PREFIX.length);
+  return /^[A-Za-z0-9_-]{20,100}$/.test(token) ? token : "";
+}
+
+/** The message to send with a password-reset link. */
+export function resetMessage(username, link, expiresAt) {
+  const until = new Date(expiresAt);
+  const when = Number.isNaN(until.getTime()) ? "" : until.toLocaleString("fr-FR", {
+    day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  return [
+    `Voici un lien pour choisir un nouveau mot de passe Mamarmiton (compte « ${username} ») :`,
+    link,
+    "",
+    when ? `Il ne sert qu'une fois et marche jusqu'au ${when}.` : "Il ne sert qu'une fois.",
+    "Ensuite, tes appareils se reconnectent avec le nouveau mot de passe.",
   ].join("\n");
 }
