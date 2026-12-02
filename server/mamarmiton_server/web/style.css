@@ -421,6 +421,13 @@ body.kitchen-open { overflow: hidden; }
 @media (max-width: 640px) { .k-top .btn[aria-label="Quitter le mode cuisine"] { width: 48px; padding: 0; } .k-top .btn[aria-label="Quitter le mode cuisine"] .btn-label { display: none; } }
 .k-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .k-nav { min-height: 80px; font-size: 1.5rem; border-radius: 18px; }
+/* a step with a timer: [Précédent] [big timer ~80% of the old "Suivant" slot] [Passer le minuteur] */
+.k-bottom.has-timer { grid-template-columns: 1fr 1.6fr .4fr; }
+.k-timer-main { gap: 10px; font-variant-numeric: tabular-nums; }
+.k-timer-main:disabled { opacity: 1; cursor: default; }
+.k-timer-main[hidden] { display: none; }
+.k-skip { font-size: 1rem; line-height: 1.15; padding-inline: 6px; background: var(--surface-alt); color: var(--text); border: 1px solid var(--border); }
+.k-skip:hover:not(:disabled) { background: var(--surface); }
 
 /* shopping list */
 .courses { display: flex; flex-direction: column; gap: 14px; }

@@ -4,7 +4,8 @@
 // "Terminer" on the last step, after a real cooking session, calls `onFinish` (the "faite N fois").
 import { h, icon } from "./dom.js";
 import { frac, scaleQuantity, servingsText } from "./quantities.js";
-import { timerButtons } from "./timer-tray.js";
+import { timerButtons, startTimer, activeTimers } from "./timer-tray.js";
+import { findDurations, formatClock, formatShort, secondsLeft } from "./timers.js";
 import { countsAsCooked } from "./cooks.js";
 import { elapsedSeconds } from "./statslogic.js";
 import { ingredientTerms, splitByIngredients } from "./ingmatch.js";
@@ -63,6 +64,15 @@ export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } =
   const prev = h("button", { class: "btn btn-secondary k-nav", type: "button", onClick: () => go(-1) }, icon("back", 30), h("span", { text: "Précédent" }));
   const nextLabel = h("span", { text: "Suivant" });
   const next = h("button", { class: "btn btn-primary k-nav", type: "button", onClick: () => go(1) }, nextLabel, icon("next", 30));
+  // Big timer button at the bottom: it takes most of the "Suivant" slot while the step has a timer to run,
+  // and "Suivant" shrinks to "Passer le minuteur" on the right. Per step we remember how many of its
+  // durations are done (`pos`) and the running timer, so coming back to a step shows the right thing.
+  const stepTimers = new Map();   // step index -> {pos, timer}
+  const timerMain = h("button", { class: "btn btn-primary k-nav k-timer-main", type: "button", hidden: true, onClick: startStepTimer });
+  const timerIcon = h("span", { class: "k-timer-icon" });
+  const timerLabel = h("span", {});
+  timerMain.append(timerIcon, timerLabel);
+  let bottomKey = "";
   const ingBtn = h("button", { class: "btn btn-secondary", type: "button", "aria-pressed": "false", onClick: toggleIngredients },
     icon("pot", 22), h("span", { class: "btn-label", text: "Ingrédients" }));
   const quit = h("button", { class: "btn btn-secondary", type: "button", "aria-label": "Quitter le mode cuisine", onClick: () => close() },
@@ -84,7 +94,7 @@ export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } =
     h("header", { class: "k-top" }, counter, h("p", { class: "k-title muted", text: recipe.nom }), ingBtn, quit),
     progress,
     h("div", { class: "k-body" }, stage, panel),
-    h("nav", { class: "k-bottom", "aria-label": "Étapes" }, prev, next));
+    h("nav", { class: "k-bottom", "aria-label": "Étapes" }, prev, timerMain, next));
 
   function render() {
     const n = steps.length;
@@ -101,7 +111,8 @@ export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } =
     text.replaceChildren(...withIngredients(step));
     text.className = `k-text ${stepSizeClass(step)}`;
     prev.disabled = index === 0;
-    nextLabel.textContent = index === n - 1 ? "Terminer" : "Suivant";
+    bottomKey = "";
+    updateBottom();
     [...progress.children].forEach((seg, i) => { seg.className = i < index ? "is-done" : i === index ? "is-current" : ""; });
     upNext.replaceChildren(...(index < n - 1
       ? [h("span", { class: "k-next-label", text: "Ensuite" }), h("span", {}, withIngredients(steps[index + 1]))] : []));
@@ -109,6 +120,51 @@ export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } =
     if (buttons) timersBox.append(buttons);
     stage.scrollTop = 0;
   }
+
+  /** What the big bottom button should show for the current step: nothing, a start button, or a countdown. */
+  function bigState() {
+    const durations = steps.length ? findDurations(steps[index]) : [];
+    let st = stepTimers.get(index);
+    if (!st) stepTimers.set(index, st = { pos: 0, timer: null });
+    // finished (or cancelled from the tray): this duration is handled, offer the next one
+    if (st.timer && (st.timer.done || !activeTimers().includes(st.timer))) { st.timer = null; st.pos++; }
+    if (st.pos >= durations.length) return { kind: "none" };
+    return st.timer ? { kind: "run", timer: st.timer } : { kind: "start", duration: durations[st.pos] };
+  }
+
+  function updateBottom() {
+    const last = index === steps.length - 1;
+    const s = steps.length ? bigState() : { kind: "none" };
+    const key = s.kind + (s.duration ? s.duration.seconds : s.timer ? s.timer.id : "") + (last ? "L" : "");
+    if (s.kind === "run") timerLabel.textContent = s.timer.done ? "Terminé !" : formatClock(secondsLeft(s.timer.end));
+    if (key === bottomKey) return;
+    bottomKey = key;
+    const timed = s.kind !== "none";
+    timerMain.hidden = !timed;
+    overlay.querySelector(".k-bottom").classList.toggle("has-timer", timed);
+    next.classList.toggle("k-skip", timed);
+    nextLabel.textContent = timed ? (last ? "Terminer" : "Passer le minuteur") : (last ? "Terminer" : "Suivant");
+    const nextIcon = next.querySelector(".icon");
+    if (nextIcon) nextIcon.style.display = timed ? "none" : "";
+    if (s.kind === "start") {
+      timerIcon.replaceChildren(icon("play", 30));
+      timerLabel.textContent = formatShort(s.duration.seconds);
+      timerMain.disabled = false;
+      timerMain.setAttribute("aria-label", `Lancer un minuteur de ${formatShort(s.duration.seconds)} pour l'étape ${index + 1}`);
+    } else if (s.kind === "run") {
+      timerIcon.replaceChildren(icon("clock", 30));
+      timerMain.disabled = true;   // a countdown, not an action: cancel it from the tray
+      timerMain.setAttribute("aria-label", "Minuteur en cours");
+    }
+  }
+
+  function startStepTimer() {
+    const s = bigState();
+    if (s.kind !== "start") return;
+    stepTimers.get(index).timer = startTimer(`Étape ${index + 1}`, s.duration.seconds);
+    updateBottom();
+  }
+  const bottomTicker = setInterval(updateBottom, 250);
 
   function go(delta) {
     const target = index + delta;
@@ -148,6 +204,7 @@ export function openKitchen(recipe, { servings, start = 0, onClose, onFinish } =
     if (closed) return;
     closed = true;
     current = null;
+    clearInterval(bottomTicker);
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("visibilitychange", onVisible);
     overlay.remove();
