@@ -61,9 +61,17 @@ France, e.g. Free and SFR offer it), or use Tailscale instead of DuckDNS.
 docker compose exec api python -m mamarmiton_server invite --note "pour maman"
 ```
 
-This prints a code like `HB3J-24PD-KENJ-S45G`. Send it to the person; it works
-once and expires after 7 days. They type it into the app with the name and
-password they choose.
+This prints a code like `HB3J-24PD-KENJ-S45G` and a link
+(`<MAMARMITON_SITE_URL>/#/invitation/HB3J-24PD-KENJ-S45G`). Send the link: it opens
+the sign-up form with the code already filled in. It works once and expires after
+7 days. The person can also type the code by hand ("J'ai un code d'invitation").
+
+Easier: create the invitation from the app ("Mon compte" → "Créer une invitation")
+or the admin dashboard. Both show the link, a QR code to scan with the invited
+person's phone, and a ready-to-send message. The link uses `MAMARMITON_SITE_URL`
+(the public address), not the address the admin happens to be using. The code is in
+the `#` part of the link, which browsers never send, so it never reaches the server
+or proxy logs.
 
 ## Admin dashboard
 
@@ -74,7 +82,7 @@ password they choose.
 |---|---|
 | Vue d'ensemble | what needs attention (unread messages, old backup, no restore drill this quarter, full disk, lockouts), counts, storage, server version and settings |
 | Comptes | every account with recipe/photo counts, devices, last activity and shares; rename, sign out one device or all, temporary password for someone who forgot theirs, grant/remove admin, delete an account |
-| Invitations | create a code with a ready-to-send message, see which codes were used and by whom, cancel a code |
+| Invitations | create an invitation (link, QR code and a ready-to-send message), see which codes were used and by whom, cancel a code |
 | Messages | the "Signaler un problème" reports with their log; mark read, delete |
 | Utilisation | the anonymous usage counters per week, least used first, and "Rayons corrigés": the ingredient words people moved to another aisle (what the built-in aisle lists in `web/shopping.js` get wrong) |
 | Système | last nightly backup (USB copy, off-site), snapshots on the server, "back up now", restore drill, lifting a login lockout |

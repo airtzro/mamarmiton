@@ -33,6 +33,7 @@ export const EVENT_LABELS = {
   book_open: "Ouvrir le livre de recettes (Plus)",
   book_export: "Imprimer le livre de recettes (Plus)",
   book_locked: "Livre de recettes demandé sans l'offre Plus",
+  invite_link_open: "Lien d'invitation ouvert",
 };
 
 export const eventLabel = (event) => EVENT_LABELS[event] || event;
@@ -107,18 +108,8 @@ export function heat(count, max) {
   return Math.min(4, Math.max(1, Math.ceil((count / max) * 4)));
 }
 
-/** The message to send with an invite code. */
-export function inviteMessage(code, origin, expiresAt) {
-  return [
-    "Bonjour ! Voici ton invitation pour Mamarmiton, le carnet de recettes de la famille.",
-    "",
-    `1. Ouvre ${origin}/ (ou l'application Mamarmiton sur l'ordinateur).`,
-    "2. Choisis « J'ai un code d'invitation : créer un compte ».",
-    `3. Entre ce code : ${code}`,
-    "",
-    `Le code ne sert qu'une fois et marche jusqu'au ${dateTime(expiresAt)}.`,
-  ].join("\n");
-}
+/** The message to send with an invite code (shared with the app's own invite dialog). */
+export { inviteMessage } from "../invitelink.js";
 
 /** The message to send with a temporary password. */
 export function passwordMessage(username, password, origin) {

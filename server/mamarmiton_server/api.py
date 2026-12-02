@@ -773,8 +773,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                      "VALUES (?, ?, ?, ?, ?, ?)",
                      (security.sha256(code), admin["id"], body.note.strip(), db.now(),
                       expires.isoformat(timespec="microseconds"), body.tier))
-        return {"code": code, "expires_at": expires.isoformat(timespec="seconds"), "note": body.note.strip(),
-                "tier": body.tier}
+        return {"code": code, "link": security.invite_link(settings.site_url, code), "expires_at": expires.isoformat(timespec="seconds"),
+                "note": body.note.strip(), "tier": body.tier}
 
     # ------------------------------------------------------------- recipes
     @app.get("/recipes")

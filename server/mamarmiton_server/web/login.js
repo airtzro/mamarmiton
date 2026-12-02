@@ -2,6 +2,7 @@ import { api, token } from "./api.js";
 import { h, clear } from "./dom.js";
 import { busy, showPasswordToggle } from "./ui.js";
 import { legalLinks, termsCheckbox } from "./terms-ui.js";
+import { hit } from "./usage.js";
 
 const deviceName = () => "Navigateur web";
 
@@ -14,9 +15,11 @@ function field(label, input, hint) {
     hint ? h("p", { class: "hint", text: hint }) : null);
 }
 
-/** Login / register screen. `onDone(user)` is called once the token is stored. */
-export function renderLogin(root, { message = "", onDone }) {
-  let mode = "login";
+/** Login / register screen. `onDone(user)` is called once the token is stored.
+ *  `invite`: a code from an invitation link, which opens the sign-up form with it filled in. */
+export function renderLogin(root, { message = "", invite: linkedCode = "", onDone }) {
+  let mode = linkedCode ? "register" : "login";
+  if (linkedCode) hit("invite_link_open");
   const card = h("div", { class: "login-card" });
   const wrap = h("main", { class: "login", id: "main" },
     h("div", { class: "login-brand" },
@@ -37,7 +40,7 @@ export function renderLogin(root, { message = "", onDone }) {
       autocomplete: mode === "login" ? "current-password" : "new-password" });
     const display = h("input", { type: "text", name: "display_name", autocomplete: "name", maxlength: 60 });
     const invite = h("input", { type: "text", name: "invite", autocomplete: "off", autocapitalize: "characters",
-      spellcheck: "false", required: true });
+      spellcheck: "false", required: true, value: linkedCode });
     const confirm = h("input", { type: "password", name: "confirm", autocomplete: "new-password", required: true });
     const terms = termsCheckbox("register-terms");
     const submit = h("button", { class: "btn btn-primary btn-big", type: "submit",
@@ -45,7 +48,9 @@ export function renderLogin(root, { message = "", onDone }) {
 
     const form = h("form", { class: "stack", novalidate: true },
       h("h2", { class: "serif", text: mode === "login" ? "Bienvenue" : "Créer un compte" }),
-      mode === "register" ? h("p", { class: "muted", text: "Il faut un code d'invitation, donné par la personne qui gère le carnet." }) : null,
+      mode === "register" ? h("p", { class: "muted", text: linkedCode
+        ? "Vous avez été invité·e : le code est déjà rempli. Choisissez votre nom d'utilisateur et votre mot de passe."
+        : "Il faut un code d'invitation, donné par la personne qui gère le carnet." }) : null,
       mode === "register" ? field("Code d'invitation", invite) : null,
       mode === "register" ? field("Votre prénom", display, "Il sera visible des personnes qui partagent leurs recettes avec vous.") : null,
       field("Nom d'utilisateur", username,
@@ -89,7 +94,7 @@ export function renderLogin(root, { message = "", onDone }) {
       });
     });
     clear(card).append(form);
-    (mode === "register" ? invite : username).focus();
+    (mode === "register" ? (invite.value ? display : invite) : username).focus();
   }
   draw();
 }

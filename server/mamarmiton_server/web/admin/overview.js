@@ -1,7 +1,8 @@
 import { h, icon } from "../dom.js";
-import { toast } from "../ui.js";
-import { adminApi, action, facts, failed, loading, pageHead, panel, pill, showSecret } from "./kit.js";
-import { ago, bytes, duration, inviteMessage, plural } from "./format.js";
+import { openDialog, toast } from "../ui.js";
+import { invitePanel } from "../invite-ui.js";
+import { adminApi, action, facts, failed, loading, pageHead, panel, pill } from "./kit.js";
+import { ago, bytes, duration, plural } from "./format.js";
 
 function tile(label, value, sub, onClick) {
   const body = [h("span", { class: "tile-label", text: label }), h("span", { class: "tile-value", text: String(value) }),
@@ -14,11 +15,13 @@ function tile(label, value, sub, onClick) {
 export async function newInvite(note = "", tier = "base") {
   const invite = await adminApi.createInvite(note, tier);
   const plan = invite.tier === "plus" ? "formule Plus" : "formule Base";
-  showSecret({
+  openDialog({
     title: "Nouvelle invitation",
-    intro: invite.note ? `Invitation « ${invite.note} » (${plan}) :` : `Code d'invitation (${plan}) :`,
-    secret: invite.code,
-    message: inviteMessage(invite.code, location.origin, invite.expires_at),
+    build: (close) => h("div", { class: "stack" },
+      h("p", { text: invite.note ? `Invitation « ${invite.note} » (${plan}).` : `Invitation (${plan}).` }),
+      invitePanel(invite),
+      h("p", { class: "hint", text: "Elle ne sera plus affichée : le serveur n'en garde qu'une empreinte." }),
+      h("div", { class: "row end" }, h("button", { class: "btn btn-primary", type: "button", onClick: close, text: "J'ai noté" }))),
   });
   return invite;
 }

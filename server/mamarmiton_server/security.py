@@ -70,6 +70,12 @@ def new_invite_code() -> str:
     return "-".join(raw[i:i + 4] for i in range(0, 16, 4))
 
 
+def invite_link(site_url: str, code: str) -> str:
+    """The link that opens the sign-up form with `code` filled in (read by web/invitelink.js).
+    The code sits in the fragment, which browsers never send: it stays out of server and proxy logs."""
+    return f"{site_url.rstrip('/')}/#/invitation/{code}"
+
+
 def normalize_invite(code: str) -> str:
     raw = re.sub(r"[^A-Za-z0-9]", "", code).upper()
     return "-".join(raw[i:i + 4] for i in range(0, len(raw), 4))

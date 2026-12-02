@@ -193,6 +193,7 @@ def _run(args) -> int:
                          "VALUES (?, ?, ?, ?, ?)", (security.sha256(code), admin_row["id"], args.note, db.now(),
                                                     expires.isoformat(timespec="microseconds")))
             print(f"Code d'invitation : {code}")
+            print(f"Lien (ouvre l'inscription avec le code déjà rempli) : {security.invite_link(settings.site_url, code)}")
             print(f"Valable jusqu'au {expires.astimezone().strftime('%d/%m/%Y %H:%M')}, une seule fois.")
         elif args.command == "reset-password":
             username = security.normalize_username(args.username)

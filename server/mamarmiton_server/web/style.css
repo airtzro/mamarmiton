@@ -138,6 +138,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
 .form-error { color: var(--danger); font-weight: 700; }
 .form-error:empty { display: none; }
 .code-box { font-family: ui-monospace, monospace; font-size: 1.3rem; letter-spacing: .05em; }
+/* invitation: QR code (always dark on white, so phone cameras read it in dark mode too), link, code */
+.invite-qr { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.qr-code { width: min(240px, 70vw); height: auto; border-radius: 8px; border: 1px solid var(--border); }
+.invite-link { width: 100%; font-size: .95rem; }
+.invite-code summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 
 /* ------------------------------------------------------------- banner / toasts */
 .banner { position: sticky; top: 0; z-index: 40; background: #F0E1BC; color: #3A2A00; text-align: center; padding: 10px 16px; font-weight: 700; border-bottom: 2px solid #C9962E; }

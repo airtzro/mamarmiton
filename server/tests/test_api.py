@@ -132,6 +132,8 @@ def test_only_admin_creates_invites(client, settings):
     admin = {"Authorization": f"Bearer {r.json()['token']}"}
     r = client.post("/invites", json={"note": "soeur"}, headers=admin)
     assert r.status_code == 201
+    # the link carries the code in the fragment (never sent to the server), on the public site address
+    assert r.json()["link"] == f"{settings.site_url}/#/invitation/{r.json()['code']}"
     assert client.post("/auth/register", json={"invite": r.json()["code"], "username": "soeur",
                                                "password": PASSWORD, "accept_terms": True}).status_code == 201
 

@@ -20,6 +20,7 @@ import { forgetImportStatus, importStatus, loadImportStatus, openImportDialog } 
 import { initTextSize } from "./textsize.js";
 import { setPendingDraft, takePendingDraft } from "./importlogic.js";
 import { askForTermsIfNeeded } from "./terms-ui.js";
+import { inviteFromHash } from "./invitelink.js";
 
 const root = document.getElementById("root");
 let view = null;       // {update()} of the screen showing
@@ -85,7 +86,12 @@ function forgetPhotosOnDevice() {
   try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: "clear-photos" }); } catch { /* ignore */ }
 }
 
-function showLogin(message = "") {
+// an invitation link (#/invitation/CODE): read once at load and taken out of the address bar. The sign-up
+// form opens with it until someone signs in or up (also after signing out, for a device already signed in).
+let pendingInvite = inviteFromHash(location.hash);
+if (pendingInvite) history.replaceState(null, "", location.pathname + location.search);
+
+function showLogin(message = "", invite = pendingInvite) {
   loggedIn = false;
   termsChecked = false;
   clearInterval(timer);
@@ -98,7 +104,7 @@ function showLogin(message = "") {
   view = null;
   document.querySelectorAll("dialog").forEach((d) => d.close());
   if (location.hash && location.hash !== "#/") history.replaceState(null, "", location.pathname);
-  renderLogin(root, { message, onDone: (user) => start(user) });
+  renderLogin(root, { message, invite, onDone: (user) => { pendingInvite = ""; start(user); } });
 }
 
 watchErrors();
@@ -130,9 +136,15 @@ async function signOut() {
   forgetPhotosOnDevice();
 }
 
+let inviteNoticeShown = false;
 async function start(user) {
   state.me = user;
   loggedIn = true;
+  if (pendingInvite && !inviteNoticeShown) {
+    inviteNoticeShown = true;  // opened an invitation link while already signed in on this device
+    toast("Ce lien d'invitation sert à créer un nouveau compte. Pour l'utiliser ici, déconnectez-vous d'abord "
+      + "(Mon compte) : le formulaire s'ouvrira avec le code.", "info", { text: "OK", onClick: () => {} });
+  }
   void store.saveMe(user);
   buildShell();
   // show the copy kept on the device straight away, then catch up with the server
@@ -325,7 +337,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
     const user = await api.me();
     await start(user);
   } catch (e) {
-    if (e.status === 401) { showLogin("Votre session a expiré. Reconnectez-vous."); return; }
+    if (e.status === 401) { showLogin(pendingInvite ? "" : "Votre session a expiré. Reconnectez-vous."); return; }
     if (e.offline || e.status === 0) {
       clear(root).append(h("main", { class: "login", id: "main" }, h("div", { class: "login-card stack" },
         h("h1", { class: "serif", text: "Mamarmiton" }),

@@ -11,6 +11,7 @@ import { isInstalled, openInstallDialog } from "./install-ui.js";
 import { legalLinks } from "./terms-ui.js";
 import { canPrintBook } from "./printbook.js";
 import { MORE_ROOM, spaceLines } from "./space.js";
+import { invitePanel } from "./invite-ui.js";
 
 function field(label, input) {
   const id = `a-${Math.random().toString(36).slice(2, 8)}`;
@@ -285,7 +286,7 @@ export function openAccountDialog({ onSignOut, onDeleted }) {
         const create = h("button", { class: "btn btn-primary", type: "submit", text: "Créer l'invitation" });
         const result = h("div", { class: "stack" });
         const form = h("form", { class: "stack", novalidate: true },
-          h("p", { text: "Un code d'invitation permet à une personne de créer son compte. Il ne sert qu'une fois." }),
+          h("p", { text: "Une invitation permet à une personne de créer son compte : envoyez-lui le lien, ou faites-lui scanner le code QR. Elle ne sert qu'une fois." }),
           field("Pour qui ? (facultatif)", note), error,
           h("div", { class: "row end wrap" }, h("button", { class: "btn btn-secondary", type: "button", onClick: home, text: "Retour" }), create), result);
         form.addEventListener("submit", async (e) => {
@@ -294,17 +295,9 @@ export function openAccountDialog({ onSignOut, onDeleted }) {
           await busy(create, async () => {
             try {
               const invite = await api.createInvite(note.value.trim());
-              const box = h("input", { type: "text", readOnly: true, value: invite.code, class: "code-box", "aria-label": "Code d'invitation" });
-              const copy = h("button", { class: "btn btn-secondary", type: "button" }, icon("copy", 18), "Copier");
-              copy.addEventListener("click", async () => {
-                try { await navigator.clipboard.writeText(invite.code); toast("Code copié.", "ok"); }
-                catch { box.select(); toast("Sélectionné : copiez-le avec le menu de votre téléphone.", "info"); }
-              });
-              const expires = new Date(invite.expires_at);
-              clear(result).append(h("h3", { class: "serif", text: "Code à donner" }),
-                h("div", { class: "row" }, box, copy),
-                h("p", { class: "muted", text: `Valable jusqu'au ${expires.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}.` }));
-              box.focus(); box.select();
+              create.hidden = true;  // one invitation per form: a second click would make a second code
+              clear(result).append(h("h3", { class: "serif", text: "Invitation prête" }), invitePanel(invite));
+              result.scrollIntoView({ block: "nearest" });
             } catch (err) { error.textContent = err.message; }
           });
         });
