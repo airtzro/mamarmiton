@@ -200,6 +200,11 @@ test in `tests/test_migrations.py` that upgrades a database built at the
 previous version. Never edit or reorder a released migration, and never change
 `SCHEMA` (it is migration 1, frozen).
 
+**Indexes that only make queries faster** are not migrations: they live in
+`PERFORMANCE_INDEXES` (`db.py`) and are created with `IF NOT EXISTS` at every start,
+without touching `user_version`. An older server opens a database that has them, so
+rolling back an update stays possible. Add one there, not in `MIGRATIONS`.
+
 Set `MIN_DESKTOP_VERSION=4.1.0` in `.env` to make the server answer `426` (in
 French, with `min_version`) to desktop apps older than that (legacy: the desktop app is
 abandoned, see the `deprecated-windows-desktop` branch). Clients announce
@@ -232,6 +237,45 @@ uv venv .venv && uv pip install --python .venv -e ".[dev]" && uv pip install --p
 # the import tests fake Tesseract and the model; two real OCR tests run when `tesseract` is installed
 MAMARMITON_SERVER_DATA=./data .venv/bin/python -m mamarmiton_server serve --port 8000
 ```
+
+The server's own access log is off (Caddy already logs every request); set
+`MAMARMITON_ACCESS_LOG=1` to turn it back on, e.g. when running without Caddy.
+
+### Load test
+
+`ops/loadtest.py` measures how many people the server can take at once. It creates
+accounts, so only point it at a throwaway data directory, never at the NAS:
+
+```sh
+export MAMARMITON_SERVER_DATA=/tmp/mm-load
+taskset -c 0,1 .venv/bin/python -m mamarmiton_server serve --host 127.0.0.1 --port 8765 &  # 2 cores, like an old laptop
+.venv/bin/python ops/loadtest.py seed --users 60 --recipes 150   # 60 books, each shared with 2 people
+taskset -c 2-15 .venv/bin/python ops/loadtest.py run --users 40 --seconds 40 --etags
+```
+
+Each virtual person opens the app (page, ~46 scripts, a full sync) and then syncs,
+reads and edits recipes with no pause, so "40 people" is far more traffic than 40
+real ones. Results from 2026-12-04, 2 desktop cores, 60 accounts × 150 recipes
+(each sync sees ~450), before → after the sync and web-file work:
+
+| people | requests/s | full sync p50 | delta sync p50 | recipe p50 |
+|---|---|---|---|---|
+| 10 | 427 → 1525 | 333 → 31 ms | 63 → 10 ms | 14 → 8 ms |
+| 40 | 264 → 1408 | 4338 → 81 ms | 419 → 49 ms | 80 → 46 ms |
+| 80 | 263 → 1342 | 5784 → 227 ms | 648 → 93 ms | 240 → 87 ms |
+
+What made the difference: the sync no longer reads every recipe on the server to find
+one person's (indexed candidates, `VISIBLE` in `api.py`); its lists come back from
+SQLite as one JSON value each (`db.json_value`: Python's sqlite3 gives up the
+interpreter lock for every row, and under load each row then waits for it again);
+database connections are reused (`db.Pool`); the web files are served from memory with
+an ETag, so a returning browser gets `304`s. Caddy compresses text (`encode`), which
+makes a full sync ~5x smaller on the wire.
+
+The server is one process, so it uses one CPU core for Python. Going further means
+several workers (`uvicorn --workers`), which first needs the login limiter, usage
+limiter, import limits and the load meter to be shared between processes (they live in
+memory today), and the local AI model must not be loaded once per worker.
 
 ## Shopping list
 

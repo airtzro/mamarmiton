@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 
@@ -161,8 +162,11 @@ def _run(args) -> int:
 
         # one worker: the login rate limiter lives in memory.
         # Only the reverse proxy can reach this port, so trust its X-Forwarded-For.
+        # Caddy already logs every request; a second access log here costs CPU on each one, so it is
+        # off unless MAMARMITON_ACCESS_LOG=1 (errors and warnings are logged either way).
+        access_log = os.environ.get("MAMARMITON_ACCESS_LOG", "").strip() in ("1", "true", "yes")
         uvicorn.run(create_app(settings), host=args.host, port=args.port, proxy_headers=True,
-                    forwarded_allow_ips="*", server_header=False)
+                    forwarded_allow_ips="*", server_header=False, access_log=access_log)
         return 0
 
     settings.ensure_dirs()

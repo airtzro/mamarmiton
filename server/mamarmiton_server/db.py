@@ -1,4 +1,5 @@
-"""SQLite storage. One connection per request; WAL mode allows concurrent reads.
+"""SQLite storage. Each request borrows a connection from a small pool (``Pool``); WAL mode allows
+concurrent reads.
 
 Recipes are stored as the JSON of ``mamarmiton.models.Recipe`` (the old recette.json format),
 minus the per-user ``favori`` flag and the ``images`` list, which live in
@@ -7,8 +8,11 @@ their own tables.
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -395,14 +399,105 @@ def migrate(path: Path, dry_run: bool = False) -> tuple[int, int]:
         conn.close()
 
 
+# Indexes that only make queries faster. They are not part of the versioned schema: an older server
+# reads a database that has them, so rolling back after an update still works. IF NOT EXISTS makes
+# this cheap to run at every start.
+PERFORMANCE_INDEXES = (
+    # "what is shared with me" (sync, visibility): the primary keys start with the owner / the recipe
+    "CREATE INDEX IF NOT EXISTS book_shares_grantee ON book_shares(grantee_id, owner_id)",
+    "CREATE INDEX IF NOT EXISTS recipe_shares_grantee ON recipe_shares(grantee_id, recipe_id)",
+    # the ids of a book's live recipes (the list every sync sends) without reading the recipes
+    "CREATE INDEX IF NOT EXISTS recipes_owner_live ON recipes(owner_id, deleted, id)",
+)
+
+
+def ensure_indexes(path: Path) -> None:
+    conn = connect(path)
+    try:
+        for sql in PERFORMANCE_INDEXES:
+            conn.execute(sql)
+        conn.execute("PRAGMA optimize")  # refresh the planner's statistics where they are stale
+    finally:
+        conn.close()
+
+
 def init(path: Path) -> None:
     migrate(path)
+    ensure_indexes(path)
+
+
+class Pool:
+    """Open connections kept for the next request: opening one costs ~0.25 ms (file, schema parse),
+    a query on an open one a few microseconds.
+
+    A connection comes back in autocommit mode (an unfinished transaction is rolled back) and is only
+    kept while the database file is the same one: if the file is replaced (a restore), the pooled
+    connections are dropped and new ones open the new file.
+    """
+
+    def __init__(self, path: Path, size: int = 16) -> None:
+        self.path = path
+        self.size = size
+        self._free: list[sqlite3.Connection] = []
+        self._lock = threading.Lock()
+        self._file_id: tuple[int, int] | None = None
+
+    def _current_file(self) -> tuple[int, int] | None:
+        try:
+            st = os.stat(self.path)
+        except OSError:
+            return None
+        return st.st_dev, st.st_ino
+
+    def acquire(self) -> sqlite3.Connection:
+        file_id = self._current_file()
+        stale: list[sqlite3.Connection] = []
+        conn = None
+        with self._lock:
+            if file_id != self._file_id:
+                stale, self._free = self._free, []
+                self._file_id = file_id
+            elif self._free:
+                conn = self._free.pop()
+        for old in stale:
+            old.close()
+        return conn if conn is not None else connect(self.path)
+
+    def release(self, conn: sqlite3.Connection) -> None:
+        try:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            conn.close()
+            return
+        # no stat here: if the file was replaced meanwhile, the next acquire drops the whole pool
+        with self._lock:
+            if len(self._free) < self.size:
+                self._free.append(conn)
+                return
+        conn.close()
+
+    def close(self) -> None:
+        with self._lock:
+            free, self._free = self._free, []
+        for conn in free:
+            conn.close()
 
 
 def next_seq(conn: sqlite3.Connection) -> int:
     """Bump the change counter. Call inside a transaction."""
     return conn.execute(
         "UPDATE counters SET value = value + 1 WHERE name = 'changes' RETURNING value").fetchone()[0]
+
+
+def json_value(conn: sqlite3.Connection, sql: str, params=()) -> list:
+    """Run a query that answers one row holding one JSON value (``json_group_array(...)``) and decode it.
+
+    Why: Python's sqlite3 releases the interpreter lock around every row it steps through. Under load
+    a thread then waits to get the lock back once per row, so a 450-row answer costs tens of
+    milliseconds of waiting; one row built by SQLite costs a single wait."""
+    row = conn.execute(sql, params).fetchone()
+    return json.loads(row[0]) if row and row[0] is not None else []
 
 
 def current_seq(conn: sqlite3.Connection) -> int:

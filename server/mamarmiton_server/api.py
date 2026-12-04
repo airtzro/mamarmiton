@@ -13,6 +13,7 @@ learns about deletions and revoked shares) and the caller's favourites.
 """
 
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -375,7 +376,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     db.init(settings.db_path)
     limiter = security.LoginLimiter(settings.login_attempts, settings.login_window_s)
 
-    app = FastAPI(title="Mamarmiton", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        pool.close()  # the database connections kept between requests
+
+    app = FastAPI(title="Mamarmiton", version=__version__, docs_url=None, redoc_url=None, openapi_url=None,
+                  lifespan=lifespan)
     build = web_build()
     app.state.web_build = build
     app.state.settings = settings
@@ -394,12 +401,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
 
     # -------------------------------------------------------- dependencies
+    pool = db.Pool(settings.db_path)
+    app.state.db_pool = pool
+
     def get_db() -> Iterator[sqlite3.Connection]:
-        conn = db.connect(settings.db_path)
+        conn = pool.acquire()
         try:
             yield conn
         finally:
-            conn.close()
+            pool.release(conn)
 
     Conn = Annotated[sqlite3.Connection, Depends(get_db)]
 
@@ -489,17 +499,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                   AND s.grantee_id = :uid AND (s.can_edit OR s.can_copy)) THEN 1
                  ELSE 0 END AS can_copy
         FROM recipes r JOIN users u ON u.id = r.owner_id
-        WHERE (r.owner_id = :uid AND (r.deleted = 0 OR :tombstones))
+        -- candidates first, each from an index: mine, the books shared with me, the recipes shared one
+        -- by one, changed after :since (0 = all). Without this SQLite reads every recipe on the server
+        -- to find one person's few hundred, and a sync with nothing new would still read them all.
+        WHERE r.id IN (SELECT id FROM recipes WHERE owner_id = :uid AND seq > :since
+                       UNION SELECT o.id FROM book_shares b JOIN recipes o ON o.owner_id = b.owner_id
+                             WHERE b.grantee_id = :uid AND o.seq > :since
+                       UNION SELECT s.recipe_id FROM recipe_shares s JOIN recipes o ON o.id = s.recipe_id
+                             WHERE s.grantee_id = :uid AND o.seq > :since)
+          AND ((r.owner_id = :uid AND (r.deleted = 0 OR :tombstones))
            OR (r.deleted = 0 AND (
                 EXISTS (SELECT 1 FROM book_shares b WHERE b.owner_id = r.owner_id AND b.grantee_id = :uid)
              OR EXISTS (SELECT 1 FROM recipe_shares s WHERE s.recipe_id = r.id AND s.grantee_id = :uid))
-             AND NOT EXISTS (SELECT 1 FROM hidden_recipes x WHERE x.user_id = :uid AND x.recipe_id = r.id))
+             AND NOT EXISTS (SELECT 1 FROM hidden_recipes x WHERE x.user_id = :uid AND x.recipe_id = r.id)))
+    """
+    # the ids alone of what VISIBLE gives without tombstones: answered from indexes, no recipe is read
+    VISIBLE_IDS = """
+        SELECT id FROM recipes WHERE owner_id = :uid AND deleted = 0
+        UNION SELECT o.id FROM book_shares b JOIN recipes o ON o.owner_id = b.owner_id
+              WHERE b.grantee_id = :uid AND o.deleted = 0
+                AND NOT EXISTS (SELECT 1 FROM hidden_recipes x WHERE x.user_id = :uid AND x.recipe_id = o.id)
+        UNION SELECT o.id FROM recipe_shares s JOIN recipes o ON o.id = s.recipe_id
+              WHERE s.grantee_id = :uid AND o.deleted = 0
+                AND NOT EXISTS (SELECT 1 FROM hidden_recipes x WHERE x.user_id = :uid AND x.recipe_id = o.id)
+    """
+    # VISIBLE changed after :since, as one JSON array of objects (see list_recipes for why). The keys are
+    # the columns recipe_out, prefetch and credit_of read; ``data`` stays the stored JSON text.
+    CHANGED_JSON = f"""
+        SELECT json_group_array(json_object(
+            'id', id, 'owner_id', owner_id, 'data', data, 'version', version, 'seq', seq,
+            'updated_at', updated_at, 'deleted', deleted, 'author_id', author_id, 'author_name', author_name,
+            'variant_of', variant_of, 'variant_of_nom', variant_of_nom, 'owner_name', owner_name,
+            'access', access, 'can_copy', can_copy))
+        FROM ({VISIBLE}) WHERE seq > :since
     """
 
-    def recipe_out(conn: sqlite3.Connection, row: sqlite3.Row, user_id: int, access: Access) -> dict:
+    def recipe_out(conn: sqlite3.Connection, row: sqlite3.Row, user_id: int, access: Access,
+                   prefetched: tuple[dict, dict] | None = None) -> dict:
+        """``prefetched`` = ``prefetch(conn, rows)`` when serializing many recipes (sync): no query per recipe."""
         data = json.loads(row["data"])
-        pics = conn.execute("SELECT id, content_type, size FROM images WHERE recipe_id = ? ORDER BY position, "
-                            "created_at", (row["id"],)).fetchall()
+        if prefetched is not None:
+            pics = prefetched[0].get(row["id"], ())
+        else:
+            pics = conn.execute("SELECT id, content_type, size FROM images WHERE recipe_id = ? ORDER BY position, "
+                                "created_at", (row["id"],)).fetchall()
         owner = row["owner_name"] if "owner_name" in row.keys() else conn.execute(
             "SELECT username FROM users WHERE id = ?", (row["owner_id"],)).fetchone()[0]
         can_copy = bool(row["can_copy"]) if "can_copy" in row.keys() else (
@@ -514,14 +557,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "owner": owner,
             "access": access,
             "can_copy": can_copy,
-            "credit": credit_of(conn, row),
+            "credit": credit_of(conn, row, prefetched[1] if prefetched is not None else None),
             "images": [dict(p) for p in pics],
         }
 
-    def credit_of(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
-        """Who wrote the recipe (and which recipe it is a variant of). Never editable by clients."""
-        author = conn.execute("SELECT username, display_name FROM users WHERE id = ?",
-                              (row["author_id"],)).fetchone() if row["author_id"] is not None else None
+    def prefetch(conn: sqlite3.Connection, rows: list) -> tuple[dict, dict]:
+        """Photos and authors of many recipes in a few queries: ({recipe id: [photo]}, {user id: author}).
+        Each query answers one JSON value (see list_recipes)."""
+        pics: dict[str, list[dict]] = {}
+        authors: dict[int, dict] = {}
+        ids = [r["id"] for r in rows]
+        author_ids = sorted({r["author_id"] for r in rows if r["author_id"] is not None})
+        for start in range(0, len(ids), 500):  # stay far below SQLite's bound-parameter limit
+            chunk = ids[start:start + 500]
+            found = db.json_value(conn, "SELECT json_group_array(json_array(recipe_id, position, created_at, id, "
+                                        "content_type, size)) FROM images WHERE recipe_id IN "
+                                        f"({','.join('?' * len(chunk))})", chunk)
+            # photo order: position, then created_at (sorted here: an aggregate has no order of its own)
+            found.sort(key=lambda p: (p[1], p[2]))
+            for recipe_id, _position, _created, image_id, content_type, size in found:
+                pics.setdefault(recipe_id, []).append({"id": image_id, "content_type": content_type, "size": size})
+        for start in range(0, len(author_ids), 500):
+            chunk = author_ids[start:start + 500]
+            for a in db.json_value(conn, "SELECT json_group_array(json_object('id', id, 'username', username, "
+                                         "'display_name', display_name)) FROM users WHERE id IN "
+                                         f"({','.join('?' * len(chunk))})", chunk):
+                authors[a["id"]] = a
+        return pics, authors
+
+    def credit_of(conn: sqlite3.Connection, row: sqlite3.Row, authors: dict | None = None) -> dict:
+        """Who wrote the recipe (and which recipe it is a variant of). Never editable by clients.
+        ``authors``: {user id: row} already read by prefetch."""
+        if row["author_id"] is None:
+            author = None
+        elif authors is not None:
+            author = authors.get(row["author_id"])
+        else:
+            author = conn.execute("SELECT username, display_name FROM users WHERE id = ?",
+                                  (row["author_id"],)).fetchone()
         return {
             "author": author["username"] if author else None,  # None: the author's account is gone
             "author_name": (author["display_name"] if author else "") or row["author_name"],
@@ -580,24 +653,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         html = (WEB_DIR / "index.html").read_text(encoding="utf-8").replace("__BUILD__", build)
         return Response(html, media_type="text/html; charset=utf-8", headers=WEB_PAGE_HEADERS)
 
+    # path -> (file, mtime_ns, size, bytes, etag). The app is ~50 small files opened on every visit:
+    # reading them from memory skips the path resolution and file streaming each time, and the
+    # ETag lets a browser that already has a file get a bodiless 304 instead (they are "no-cache",
+    # so every visit asks). A changed file (mtime/size) is read again.
+    asset_cache: dict[str, tuple[Path, int, int, bytes, str]] = {}
+    legal_dir = legal.LEGAL_DIR.resolve()
+
+    def web_asset_content(asset_path: str) -> tuple[Path, bytes, str] | None:
+        cached = asset_cache.get(asset_path)
+        if cached is not None:
+            path, mtime, size, body, etag = cached
+            try:
+                st = path.stat()
+            except OSError:
+                st = None
+            if st is not None and st.st_mtime_ns == mtime and st.st_size == size:
+                return path, body, etag
+            asset_cache.pop(asset_path, None)
+        path = _web_file(asset_path)
+        if path is None:
+            return None
+        st = path.stat()
+        body = path.read_bytes()
+        etag = '"' + hashlib.sha256(body).hexdigest()[:20] + '"'
+        if len(asset_cache) < 500:  # only real files under web/ get here; bounded anyway
+            asset_cache[asset_path] = (path, st.st_mtime_ns, st.st_size, body, etag)
+        return path, body, etag
+
     @app.api_route("/app/{asset_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
-    def web_asset(asset_path: str) -> Response:
+    def web_asset(asset_path: str, request: Request) -> Response:
         if asset_path == "sw.js":
             # the service worker lives under /app but controls the whole site (photos are under /recipes);
             # the release number and the build in it make every deploy replace the old shell cache
             code = (WEB_DIR / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", f"{__version__}+{build}")
             return Response(code, media_type=WEB_TYPES[".js"], headers={
                 **WEB_COMMON_HEADERS, "Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
-        path = _web_file(asset_path)
+        found = web_asset_content(asset_path)
         # the legal pages are served filled in at /cgu etc., never as their raw template
-        if path is None or (path.parent == legal.LEGAL_DIR.resolve() and path.suffix.lower() == ".html"):
+        if found is None or (found[0].parent == legal_dir and found[0].suffix.lower() == ".html"):
             raise _error(404, "Page introuvable.")
-        media_type = WEB_TYPES[path.suffix.lower()]
+        path, body, etag = found
         # code and pages are re-checked on every visit so updates reach phones;
         # fonts and icons never change under the same name
         static = path.suffix.lower() in (".woff2", ".ttf", ".png")
-        headers = {**WEB_COMMON_HEADERS, "Cache-Control": "public, max-age=604800" if static else "no-cache"}
-        return FileResponse(path, media_type=media_type, headers=headers)
+        headers = {**WEB_COMMON_HEADERS, "ETag": etag,
+                   "Cache-Control": "public, max-age=604800" if static else "no-cache"}
+        if etag in {t.strip() for t in request.headers.get("if-none-match", "").split(",")}:
+            return Response(status_code=304, headers=headers)
+        return Response(body, media_type=WEB_TYPES[path.suffix.lower()], headers=headers)
 
     @app.api_route("/admin", methods=["GET", "HEAD"], include_in_schema=False)
     def admin_page() -> FileResponse:
@@ -837,19 +941,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conn.execute("BEGIN")  # one consistent snapshot for everything below
         try:
             seq = db.current_seq(conn)
-            changed = conn.execute(f"SELECT * FROM ({VISIBLE}) WHERE seq > :since ORDER BY seq",
-                                   {"uid": uid, "tombstones": 1 if since else 0, "since": since}).fetchall()
-            visible = conn.execute(f"SELECT id FROM ({VISIBLE})", {"uid": uid, "tombstones": 0}).fetchall()
-            favorites = conn.execute("SELECT recipe_id FROM favorites WHERE user_id = ?", (uid,)).fetchall()
+            # each list comes back as ONE JSON value built by SQLite: Python's sqlite3 lets go of the
+            # interpreter lock for every row it steps through, and under load each row then waits for
+            # it again behind the other requests (450 rows: ~40 ms of waiting for 0.2 ms of work)
+            changed = db.json_value(conn, CHANGED_JSON, {"uid": uid, "tombstones": 1 if since else 0,
+                                                         "since": since})
+            changed.sort(key=lambda r: (r["seq"], r["id"]))  # sharing a book gives all its recipes one seq
+            visible = db.json_value(conn, f"SELECT json_group_array(id) FROM ({VISIBLE_IDS})", {"uid": uid})
+            favorites = db.json_value(conn, "SELECT json_group_array(recipe_id) FROM favorites WHERE user_id = ?",
+                                      (uid,))
             cooked = cook_counts(conn, uid)
-            recipes = [recipe_out(conn, r, uid, r["access"]) for r in changed]
+            known = prefetch(conn, changed)
+            recipes = [recipe_out(conn, r, uid, r["access"], known) for r in changed]
         finally:
             conn.execute("COMMIT")
         return {
             "seq": seq,  # pass this as ?since= next time
             "recipes": recipes,
-            "visible_ids": [r["id"] for r in visible],
-            "favorites": [r["recipe_id"] for r in favorites],
+            "visible_ids": visible,
+            "favorites": favorites,
             "cooked": cooked,  # {recipe_id: {count, last}}: how often I finished it in kitchen mode
         }
 
@@ -962,9 +1072,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --------------------------------------------------------------- cooks
     def cook_counts(conn: sqlite3.Connection, uid: int, recipe_id: str | None = None) -> dict:
         where, args = ("AND recipe_id = ?", (uid, recipe_id)) if recipe_id else ("", (uid,))
-        rows = conn.execute("SELECT recipe_id, COUNT(*) AS n, MAX(cooked_at) AS last FROM cooks "
-                            f"WHERE user_id = ? {where} GROUP BY recipe_id", args).fetchall()
-        return {r["recipe_id"]: {"count": r["n"], "last": r["last"]} for r in rows}
+        rows = db.json_value(conn, "SELECT json_group_array(json_array(recipe_id, n, last)) FROM (SELECT recipe_id, "
+                                   "COUNT(*) AS n, MAX(cooked_at) AS last FROM cooks "
+                                   f"WHERE user_id = ? {where} GROUP BY recipe_id)", args)
+        return {recipe_id: {"count": n, "last": last} for recipe_id, n, last in rows}
 
     def one_count(conn: sqlite3.Connection, uid: int, recipe_id: str) -> dict:
         return cook_counts(conn, uid, recipe_id).get(recipe_id, {"count": 0, "last": None})

@@ -27,6 +27,11 @@
 		-Server
 	}
 
+	# compress text answers (sync JSON, scripts, styles): a full sync is ~6x smaller, which matters
+	# more than CPU on a home connection's upload. Photos are already compressed and are left alone
+	# (Caddy only encodes text-like types by default).
+	encode zstd gzip
+
 	reverse_proxy api:8000
 
 	log {
