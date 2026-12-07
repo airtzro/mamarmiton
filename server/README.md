@@ -220,6 +220,13 @@ header are allowed. `GET /version` returns `{"server", "min_desktop"}`.
 - Failed logins: after 5 wrong passwords for one account from one address,
   that address waits 15 minutes (20 failures from one address block all
   attempts from it). Invite-code guesses count too.
+- Request rate: each account (or each address, when signed out or with an
+  unknown token) may make 300 API calls in a burst, then 10 a second
+  (`RATE_BURST`, `RATE_PER_S`). Photo uploads, imports and the backup export
+  also take from a smaller budget: 20 at once, then 10 a minute
+  (`HEAVY_BURST`, `HEAVY_PER_MIN`). Over that the server answers 429 with
+  `Retry-After`, and the app keeps the change and tries again later. The page
+  and its files are never limited. `0` turns a limit off.
 - Every photo is decoded and re-encoded (JPEG/PNG, at most 2560 px): the
   server never stores the uploaded bytes, and phone metadata such as GPS
   position is removed. Uploads over 15 MB are refused.
@@ -248,6 +255,7 @@ accounts, so only point it at a throwaway data directory, never at the NAS:
 
 ```sh
 export MAMARMITON_SERVER_DATA=/tmp/mm-load
+export MAMARMITON_RATE_BURST=0 MAMARMITON_HEAVY_BURST=0  # rate limits off: virtual people have no think time
 taskset -c 0,1 .venv/bin/python -m mamarmiton_server serve --host 127.0.0.1 --port 8765 &  # 2 cores, like an old laptop
 .venv/bin/python ops/loadtest.py seed --users 60 --recipes 150   # 60 books, each shared with 2 people
 taskset -c 2-15 .venv/bin/python ops/loadtest.py run --users 40 --seconds 40 --etags

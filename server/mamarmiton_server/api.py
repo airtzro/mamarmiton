@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field
 from mamarmiton.models import Recipe
 from mamarmiton.redact import redact
 from mamarmiton_server import (__version__, accounts, admin, db, images, importer, legal, portable, security, shopping,
-                               stats, tiers, usage)
+                               ratelimit, stats, tiers, usage)
 from mamarmiton_server.config import Settings
 
 log = logging.getLogger(__name__)
@@ -396,6 +396,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         purge(startup_conn)
     finally:
         startup_conn.close()
+    # innermost: a 429 still gets the security headers and is counted by the load meter
+    app.state.rate_general = ratelimit.TokenBuckets(settings.rate_burst, settings.rate_per_s)
+    app.state.rate_heavy = ratelimit.TokenBuckets(settings.heavy_burst, settings.heavy_per_min / 60)
+    app.add_middleware(ratelimit.RateLimitMiddleware, general=app.state.rate_general,
+                       heavy=app.state.rate_heavy, lookup=ratelimit.AccountLookup(settings.db_path))
     app.add_middleware(BodyLimitMiddleware, settings=settings)
     app.add_middleware(MinVersionMiddleware, settings=settings)
     app.add_middleware(SecurityHeadersMiddleware)

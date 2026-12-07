@@ -29,6 +29,13 @@ class Settings:
     # failed logins allowed per (IP, username) and per IP within the window
     login_attempts: int = field(default_factory=lambda: _int("MAMARMITON_LOGIN_ATTEMPTS", 5))
     login_window_s: int = field(default_factory=lambda: _int("MAMARMITON_LOGIN_WINDOW_S", 900))
+    # API requests per account (or per address when signed out), see ratelimit.py; 0 turns a limit off.
+    # general: any API call, a burst of rate_burst then rate_per_s a second
+    rate_burst: int = field(default_factory=lambda: _int("MAMARMITON_RATE_BURST", 300))
+    rate_per_s: int = field(default_factory=lambda: _int("MAMARMITON_RATE_PER_S", 10))
+    # heavy: photo uploads, imports, backup export; a burst of heavy_burst then heavy_per_min a minute
+    heavy_burst: int = field(default_factory=lambda: _int("MAMARMITON_HEAVY_BURST", 20))
+    heavy_per_min: int = field(default_factory=lambda: _int("MAMARMITON_HEAVY_PER_MIN", 10))
 
     # desktop clients older than this get 426 (empty = no minimum), e.g. "4.1.0"
     min_desktop_version: str = field(default_factory=lambda: (

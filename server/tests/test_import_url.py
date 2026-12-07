@@ -78,7 +78,8 @@ def site(monkeypatch):
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(data_dir=tmp_path, login_attempts=3, login_window_s=60)
+    # heavy_burst=0: these tests count imports against the daily limit, not how fast they come (test_ratelimit.py)
+    return Settings(data_dir=tmp_path, login_attempts=3, login_window_s=60, heavy_burst=0)
 
 
 @pytest.fixture

@@ -2,6 +2,7 @@
 
     # 1. a throwaway data dir and a server pinned to 2 cores (an old laptop)
     export MAMARMITON_SERVER_DATA=/tmp/mm-load
+    export MAMARMITON_RATE_BURST=0 MAMARMITON_HEAVY_BURST=0   # rate limits off: one account here is a whole family
     taskset -c 0,1 python -m mamarmiton_server serve --port 8765 &
     # 2. accounts, recipes and book shares (writes invites straight into the DB, then uses the API)
     python ops/loadtest.py seed --users 60 --recipes 150
