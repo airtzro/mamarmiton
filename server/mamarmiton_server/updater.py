@@ -225,7 +225,9 @@ class Watcher:
             self.compose("up", "-d", "--build", self.service, timeout=BUILD_TIMEOUT_S)
             if any(f.startswith("server/caddy/") for f in changed_files):
                 self.compose("up", "-d", "--build", "caddy", timeout=BUILD_TIMEOUT_S)
-                self.compose("exec", "-T", "caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile", check=False)
+                # not "caddy reload": git writes the Caddyfile as a new file, and the container keeps
+                # the one it was started with (it is mounted alone); a restart mounts the new one
+                self.compose("restart", "caddy")
 
             self.step("Vérification que le serveur répond")
             if not self.wait_healthy():

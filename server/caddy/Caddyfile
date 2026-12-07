@@ -39,3 +39,8 @@
 		format console
 	}
 }
+
+# Other sites served by this Caddy on the same NAS (kept out of git, so the /admin updater still
+# finds a clean folder): one *.caddy file each in server/caddy/sites/, mounted at /etc/caddy/sites
+# by a docker-compose.override.yml (see server/README.md). Matching no file is fine.
+import /etc/caddy/sites/*.caddy

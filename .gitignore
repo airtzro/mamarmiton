@@ -24,6 +24,9 @@ recette_fav.json
 server/.env
 server/.venv/
 server/data/
+# this NAS's own extra sites (server/README.md, "Other sites on the same Caddy")
+server/docker-compose.override.yml
+server/caddy/sites/
 
 # Claude Code personal settings
 .claude/settings.local.json

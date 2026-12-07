@@ -122,6 +122,8 @@ def test_caddy_changes_rebuild_caddy(repos):
     watcher(repos, docker).install(new)
     assert status(repos)["state"] == "done", status(repos)["message"]
     assert any(c[-2:] == ["--build", "caddy"] for c in docker.calls)
+    assert any(c[-2:] == ["restart", "caddy"] for c in docker.calls)
+    assert not any("reload" in c for c in docker.calls)
 
 
 def test_unhealthy_new_version_is_rolled_back(repos):

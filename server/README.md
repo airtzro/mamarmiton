@@ -211,6 +211,35 @@ abandoned, see the `deprecated-windows-desktop` branch). Clients announce
 themselves with `X-Mamarmiton-Client: desktop/<version>`; requests without the
 header are allowed. `GET /version` returns `{"server", "min_desktop"}`.
 
+## Other sites on the same Caddy
+
+To serve another app through this Caddy (one public port, one set of certificates), do not edit
+`Caddyfile` or `docker-compose.yml`: the /admin updater refuses to update a folder with local
+changes. Both extra files below are ignored by git.
+
+`server/caddy/sites/<name>.caddy`: a normal site block, e.g. `{$OTHER_DOMAIN} { … reverse_proxy other-app:8080 }`
+(copy the `tls { dns duckdns … }` part from `Caddyfile`).
+
+`server/docker-compose.override.yml` (Compose reads it with `docker-compose.yml` on its own):
+
+```yaml
+services:
+  caddy:
+    environment:
+      OTHER_DOMAIN: ${OTHER_DOMAIN:?set OTHER_DOMAIN in .env}
+    volumes:
+      - ./caddy/sites:/etc/caddy/sites:ro
+    networks: [internal, other_web]   # the other app's network
+  duckdns:
+    environment:
+      SUBDOMAINS: ${DUCKDNS_SUBDOMAIN:?set DUCKDNS_SUBDOMAIN in .env},${OTHER_SUBDOMAIN:?set OTHER_SUBDOMAIN in .env}
+networks:
+  other_web:
+    external: true
+```
+
+Then `docker compose -p server up -d caddy duckdns`.
+
 ## Security notes
 
 - Only Caddy is exposed. The API container has no published port, runs as
