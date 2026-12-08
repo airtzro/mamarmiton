@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Any, Callable, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, HTTPException, Path as UrlPath, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from mamarmiton_server import __version__, accounts, adminstats, db, metrics as load, security, shopping, tiers, usage
@@ -35,6 +35,9 @@ DRILL_STALE_DAYS = 92               # the product plan asks for one drill per qu
 LOW_DISK_RATIO = 0.10
 MIN_SECONDS_BETWEEN_SNAPSHOTS = 60
 WATCHER_STALE_MINUTES = 3           # ops/update-watch.sh runs every minute
+
+
+ReportId = Annotated[int, UrlPath(ge=1, le=2**62)]  # SQLite cannot take a bigger number
 
 
 class PasswordConfirm(BaseModel):
@@ -303,9 +306,13 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
     def change_user(username: str, body: AccountChange, request: Request, admin: Admin, conn: Conn) -> dict:
         target = account(conn, username)
         if body.display_name is not None:
-            name = body.display_name.strip()
+            name = security.clean_display_name(body.display_name)
             if not name:
                 raise _error(422, "Le prénom ne peut pas être vide.")
+            others = conn.execute("SELECT username, display_name FROM users WHERE id != ?", (target["id"],))
+            # saving the name they already have is fine, even if two accounts shared it before this rule
+            if name != target["display_name"] and security.display_name_taken(name, others):
+                raise _error(409, "Ce prénom est déjà pris par un autre compte.")
             conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, target["id"]))
         if body.is_admin is not None and body.is_admin != bool(target["is_admin"]):
             confirm_password(request, admin, body.admin_password)
@@ -465,7 +472,7 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
         return counts
 
     @app.post(f"{PREFIX}/reports/{{rid}}/category", status_code=204)
-    def set_report_category(rid: int, body: ReportCategory, admin: Admin, conn: Conn) -> Response:
+    def set_report_category(rid: ReportId, body: ReportCategory, admin: Admin, conn: Conn) -> Response:
         """The admin moves a message to another label (people do not always pick the right one)."""
         other = " ".join(body.category_other.split()) if body.category == "other" else ""
         if body.category == "other" and not other:
@@ -477,7 +484,7 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
         return Response(status_code=204)
 
     @app.post(f"{PREFIX}/reports/{{rid}}/read", status_code=204)
-    def mark_report(rid: int, body: ReadFlag, admin: Admin, conn: Conn) -> Response:
+    def mark_report(rid: ReportId, body: ReadFlag, admin: Admin, conn: Conn) -> Response:
         cur = conn.execute("UPDATE reports SET read_at = ? WHERE id = ?", (db.now() if body.read else None, rid))
         if not cur.rowcount:
             raise _error(404, "Message introuvable.")
@@ -489,7 +496,7 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
         return {"marked": cur.rowcount}
 
     @app.delete(f"{PREFIX}/reports/{{rid}}", status_code=204)
-    def delete_report(rid: int, admin: Admin, conn: Conn) -> Response:
+    def delete_report(rid: ReportId, admin: Admin, conn: Conn) -> Response:
         if not conn.execute("DELETE FROM reports WHERE id = ?", (rid,)).rowcount:
             raise _error(404, "Message introuvable.")
         return Response(status_code=204)

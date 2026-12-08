@@ -28,7 +28,8 @@ from pathlib import Path
 from typing import Annotated, Iterator, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
@@ -54,6 +55,8 @@ INVITE_KEY = "invite:"  # limiter key for invite-code guesses (":" cannot be in 
 RESET_KEY = "reset:"    # limiter key for password-reset link guesses
 
 TERMS_REQUIRED_MSG = "Vous devez accepter les conditions d'utilisation et la politique de confidentialité."
+BAD_TEXT_MSG = "Le texte envoyé contient des caractères illisibles."
+NAME_TAKEN_MSG = "Ce prénom est déjà pris ici : ajoutez une initiale ou un surnom."
 NO_VARIANT_MSG = "La personne qui vous a partagé cette recette ne permet pas d'en faire des variantes."
 
 
@@ -291,11 +294,15 @@ def clean_recipe(raw: dict, recipe_id: str) -> dict:
     try:
         recipe = Recipe.from_dict(raw)
     except (ValueError, TypeError, OverflowError) as exc:  # OverflowError: {"temps": Infinity}
-        raise _error(422, f"Recette invalide : {exc}") from exc
+        raise _error(422, "Recette invalide : vérifiez ce qui est écrit dans chaque champ.") from exc
     recipe.id = recipe_id
     data = recipe.to_dict()
     data.pop("favori", None)
     data.pop("images", None)
+    try:
+        json.dumps(data, ensure_ascii=False).encode()  # half a character ("\ud800") cannot be stored
+    except UnicodeEncodeError as exc:
+        raise _error(422, BAD_TEXT_MSG) from exc
     if any(abs(data[k]) > MAX_NUMBER for k in ("temps", "temps_cuisson", "pour")):
         raise _error(422, "Valeur numérique trop grande.")
     if len(data["nom"]) > 200:
@@ -396,6 +403,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         purge(startup_conn)
     finally:
         startup_conn.close()
+    # JSON can carry half a character, which fails wherever it is hashed or stored: the request's fault
+    @app.exception_handler(UnicodeEncodeError)
+    def bad_text(request: Request, exc: UnicodeEncodeError) -> JSONResponse:
+        return JSONResponse({"detail": BAD_TEXT_MSG}, status_code=422)
+
+    # FastAPI's default answer repeats what was sent (passwords included): say only what is wrong and where
+    @app.exception_handler(RequestValidationError)
+    def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = [{"type": e["type"], "loc": [p if isinstance(p, int) else str(p).encode(errors="replace").decode()
+                                              for p in e["loc"]], "msg": e["msg"]} for e in exc.errors()]
+        return JSONResponse({"detail": errors}, status_code=422)
+
     # innermost: a 429 still gets the security headers and is counted by the load meter
     app.state.rate_general = ratelimit.TokenBuckets(settings.rate_burst, settings.rate_per_s)
     app.state.rate_heavy = ratelimit.TokenBuckets(settings.heavy_burst, settings.heavy_per_min / 60)
@@ -764,6 +783,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise _error(422, problem)
         if not body.accept_terms:
             raise _error(422, TERMS_REQUIRED_MSG)
+        display_name = security.clean_display_name(body.display_name) or username
         code_hash = security.sha256(security.normalize_invite(body.invite))
         password_hash = security.hash_password(body.password)
         with db.transaction(conn):
@@ -774,15 +794,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise _error(403, "Code d'invitation invalide ou expiré.")
             if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
                 raise _error(409, "Ce nom d'utilisateur est déjà pris.")
+            if security.display_name_taken(display_name, conn.execute("SELECT username, display_name FROM users")):
+                raise _error(409, NAME_TAKEN_MSG)
             user_id = conn.execute(
                 "INSERT INTO users (username, display_name, password_hash, is_admin, created_at, tier, "
                 "terms_version, terms_accepted_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?)",
-                (username, body.display_name.strip() or username, password_hash, db.now(),
+                (username, display_name, password_hash, db.now(),
                  invite["tier"] if invite["tier"] in tiers.TIERS else tiers.DEFAULT_TIER,
                  legal.TERMS_VERSION, db.now())).lastrowid
             conn.execute("UPDATE invites SET used_by = ? WHERE code_hash = ?", (user_id, code_hash))
             token = _open_session(conn, user_id, body.device)
-        return {"token": token, "user": {"username": username, "display_name": body.display_name.strip() or username,
+        return {"token": token, "user": {"username": username, "display_name": display_name,
                                          "is_admin": False, **terms_of(legal.TERMS_VERSION)}}
 
     @app.post("/auth/login")
