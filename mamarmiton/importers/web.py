@@ -274,7 +274,8 @@ def guess_dish_type(category: str, name: str = "") -> str:
     for keyword, dish in (("dessert", "Dessert"), ("gateau", "Dessert"), ("sucre", "Dessert"),
                           ("entree", "Entrée"), ("apero", "Entrée"), ("starter", "Entrée"),
                           ("accompagnement", "Accompagnement"), ("garniture", "Accompagnement"),
-                          ("pain", "Pain"), ("brioche", "Pain"), ("viennoiserie", "Pain"),
+                          ("boulang", "Boulangerie"), ("pain", "Boulangerie"),
+                          ("brioche", "Boulangerie"), ("viennoiserie", "Boulangerie"),
                           ("plat", "Plat"), ("main", "Plat")):
         if keyword in text:
             return dish

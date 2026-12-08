@@ -11,9 +11,9 @@ import { installCard } from "./install-ui.js";
 import { ALL, MINE, bookOptions, inBook, loadBook, saveBook, validBook } from "./books.js";
 
 const CATEGORIES = [
-  ["", "Toutes"], ["favoris", "Favoris"], ["Entrée", "Entrée"], ["Plat", "Plat"], ["Accompagnement", "Accompagnement"], ["Dessert", "Dessert"], ["Pain", "Pain"],
+  ["", "Toutes"], ["favoris", "Favoris"], ["Entrée", "Entrée"], ["Plat", "Plat"], ["Accompagnement", "Accompagnement"], ["Dessert", "Dessert"], ["Boulangerie", "Boulangerie"],
 ];
-const DISH_CLASS = { "Entrée": "dish-entree", Plat: "dish-plat", Accompagnement: "dish-accompagnement", Dessert: "dish-dessert", Pain: "dish-pain" };
+const DISH_CLASS = { "Entrée": "dish-entree", Plat: "dish-plat", Accompagnement: "dish-accompagnement", Dessert: "dish-dessert", Boulangerie: "dish-boulangerie" };
 export const dishClass = (type) => DISH_CLASS[type] || "dish-other";
 
 function greeting() {
@@ -207,7 +207,7 @@ export function renderHome(main, { onNew, onImport, canImport }) {
         title.replaceChildren(h("span", { class: "greet", text: `${greeting()}${name ? ` ${name}` : ""},` }), "qu'est-ce qu'on cuisine ?");
       } else title.textContent = f.book === MINE ? "Mon carnet" : `Le carnet de ${book.short}`;
     } else {
-      title.textContent = f.category === "favoris" ? "Mes favoris" : DISH_TYPES.includes(f.category) ? `${f.category}s` : "Résultats";
+      title.textContent = f.category === "favoris" ? "Mes favoris" : f.category === "Boulangerie" ? f.category : DISH_TYPES.includes(f.category) ? `${f.category}s` : "Résultats";
     }
     document.title = f.book === ALL ? "Mamarmiton" : `${book.label} · Mamarmiton`;
     count.textContent = !all.length ? "" : filtered ? `${plural(shown.length, "recette")} sur ${all.length}` : plural(shown.length, "recette");

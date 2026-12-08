@@ -1,6 +1,6 @@
 // First ported from the old desktop app's search.py: accent-insensitive search on name + ingredients.
 
-export const DISH_TYPES = ["Entrée", "Plat", "Accompagnement", "Dessert", "Pain"];
+export const DISH_TYPES = ["Entrée", "Plat", "Accompagnement", "Dessert", "Boulangerie"];
 export const COOKING_TYPES = ["Four", "Poêle", "Casserole", "Vapeur", "Micro-ondes", "Sans cuisson"];
 export const SORTS = ["Favoris d'abord", "Nom (A → Z)", "Plus rapides", "Plus récentes", "Plus cuisinées"];
 export const MOST_COOKED = "Plus cuisinées";

@@ -272,7 +272,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
 .dish-plat { --from: #F1C29F; --to: #C8553D; }
 .dish-accompagnement { --from: #C2D8D6; --to: #4F8A8B; }
 .dish-dessert { --from: #F0C6CF; --to: #B05C74; }
-.dish-pain { --from: #EED9AE; --to: #C29350; }
+.dish-boulangerie { --from: #EED9AE; --to: #C29350; }
 .dish-other { --from: #E4D5C3; --to: #A88E76; }
 .chip-dish { background: var(--from); color: #2A1B12; }
 .cover { position: relative; overflow: hidden; background: linear-gradient(135deg, var(--from), var(--to)); display: grid; place-items: center; }

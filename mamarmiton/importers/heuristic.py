@@ -85,7 +85,7 @@ def extract_servings(text: str) -> int:
 def detect_dish_type(title: str, text: str) -> str:
     for source in (fold(title), fold(text)):
         if any(w in source for w in BREAD_WORDS) and not any(w in source for w in ("pain d'epice", "pain perdu")):
-            return "Pain"
+            return "Boulangerie"
         if any(w in source for w in DESSERT_WORDS):
             return "Dessert"
         if any(w in source for w in STARTER_WORDS):

@@ -16,7 +16,7 @@ from typing import Any
 
 from mamarmiton.quantities import split_quantity_and_name
 
-DISH_TYPES = ["Entrée", "Plat", "Accompagnement", "Dessert", "Pain"]
+DISH_TYPES = ["Entrée", "Plat", "Accompagnement", "Dessert", "Boulangerie"]
 COOKING_TYPES = ["Four", "Poêle", "Casserole", "Vapeur", "Micro-ondes", "Sans cuisson"]
 
 DEFAULT_DISH = "Plat"
@@ -60,6 +60,11 @@ def normalize_tags(raw: Any) -> list[str]:
         if len(result) >= MAX_TAGS:
             break
     return result
+
+
+def _current_dish(value: Any) -> Any:
+    """"Pain" is the old name of "Boulangerie": saved recipes and backups still use it."""
+    return "Boulangerie" if fold(value or "") == "pain" else value
 
 
 def _normalize_choice(value: Any, choices: list[str], default: str) -> str:
@@ -197,7 +202,7 @@ class Recipe:
             temps_cuisson=parse_minutes(data.get("temps_cuisson")),
             pour=parse_int(data.get("pour"), default=4, minimum=1),
             pour_unite=" ".join(str(data.get("pour_unite") or "").split())[:40],
-            type_plat=_normalize_choice(data.get("type_plat"), DISH_TYPES, DEFAULT_DISH),
+            type_plat=_normalize_choice(_current_dish(data.get("type_plat")), DISH_TYPES, DEFAULT_DISH),
             type_cuisson=_normalize_choice(data.get("type_cuisson"), COOKING_TYPES, DEFAULT_COOKING),
             ingredients=[i for i in (Ingredient.from_dict(x) for x in ingredients_raw) if i],
             etapes=[str(s).strip() for s in etapes_raw if str(s).strip()],

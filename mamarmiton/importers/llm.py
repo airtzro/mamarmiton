@@ -89,7 +89,7 @@ SYSTEM_PROMPT = "\n".join([
     "- pour : nombre de personnes écrit dans le texte, 0 si absent. Ne le devine pas.",
     f"- type_plat : {' / '.join(DISH_TYPES)}. Dessert = sucré (gâteau, tarte, crêpes, cake, compote). "
     "Entrée = servi avant le plat (soupe, salade). Plat = plat principal. Accompagnement = garniture, "
-    "légumes ou féculents servis à côté. Pain = pain.",
+    "légumes ou féculents servis à côté. Boulangerie = pain, brioche, viennoiserie.",
     f"- type_cuisson : {' / '.join(COOKING_TYPES)}. Four = au four. Casserole = mijoté ou cuit dans une "
     "casserole, cocotte ou marmite (soupe, ragoût). Poêle = à la poêle. Micro-ondes. Vapeur = au cuiseur "
     "vapeur. Sans cuisson = rien à cuire.",

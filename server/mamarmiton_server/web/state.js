@@ -36,7 +36,7 @@ export function recipeOf(entry) {
     temps_cuisson: r.temps_cuisson || 0,
     pour: r.pour || 4,
     pour_unite: r.pour_unite || "",
-    type_plat: r.type_plat || "Plat",
+    type_plat: r.type_plat === "Pain" ? "Boulangerie" : r.type_plat || "Plat",  // "Pain": its old name
     type_cuisson: r.type_cuisson || "Sans cuisson",
     ingredients: Array.isArray(r.ingredients) ? r.ingredients.map((i) => ({ nom: i.nom || "", quantite: i["quantité"] || "" })) : [],
     etapes: Array.isArray(r.etapes) ? r.etapes : [],
