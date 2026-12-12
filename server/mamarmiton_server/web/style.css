@@ -384,6 +384,9 @@ body.kitchen-open .tabbar, body.kitchen-open .topbar { display: none; }
   --text: var(--ink); --muted: var(--ink-soft); --accent-text: var(--accent-ink); --accent-hover: var(--accent);
   --bar-text: var(--bar-ink); --note-bg: var(--note); --radius: 16px; --shadow: none; --shadow-lift: var(--shadow-float);
 }
+.topbar-actions { display: flex; align-items: center; gap: var(--s1); margin-left: auto; }
+.btn-topbar { --fg: var(--bar-ink); }
+.btn-topbar:hover { background: var(--bar-hover); }
 
 /* ======================================================================
    v5 screen styles, replaced screen by screen

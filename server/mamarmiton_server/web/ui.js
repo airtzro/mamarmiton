@@ -11,17 +11,23 @@ const EASE = "cubic-bezier(.2, .8, .2, 1)";
 let uid = 0;
 const nextId = (prefix) => `${prefix}-${++uid}`;
 
+/** Runs `then` after `frames` play on `el`; at once under reduced motion or without Web Animations (older iPads). */
+function animate(el, frames, options, then = null) {
+  if (reducedMotion.matches || !el.animate) { if (then) then(); return; }
+  const anim = el.animate(frames, { easing: EASE, ...options });
+  if (then) anim.onfinish = then;
+}
+
 // ------------------------------------------------------------------ toasts
 let current = null;  // the toast showing: one at a time
+const TOAST_IN = [{ transform: "translateY(16px)", opacity: 0 }, { transform: "none", opacity: 1 }];
 
 function dismissToast() {
   if (!current) return;
   const { el, timer, onGone } = current;
   current = null;
   clearTimeout(timer);
-  const remove = () => el.remove();
-  if (reducedMotion.matches) remove();
-  else el.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(16px)", opacity: 0 }], { duration: 180, easing: EASE }).onfinish = remove;
+  animate(el, TOAST_IN, { duration: 180, direction: "reverse" }, () => el.remove());
   if (onGone) onGone();
 }
 
@@ -31,16 +37,15 @@ function dismissToast() {
  */
 export function toast(message, kind = "info", action = null, onGone = null) {
   dismissToast();
-  const el = h("div", { class: `toast toast-${kind}` }, h("span", { class: "toast-text", text: message }));
+  const el = h("div", { class: `toast toast-${kind}` });
+  el.append(h("span", { class: "toast-text", text: message }));
   if (action) {
     el.append(h("button", { class: "btn", type: "button", text: action.text,
       onClick: () => { action.onClick(); dismissToast(); } }));
   }
-  if (kind === "error") {
-    el.append(h("button", { class: "btn btn-icon", type: "button", "aria-label": "Fermer le message", onClick: dismissToast }, icon("close")));
-  }
+  if (kind === "error") el.append(h("button", { class: "btn", type: "button", text: "Fermer", onClick: dismissToast }));
   document.getElementById("toasts").append(el);
-  if (!reducedMotion.matches) el.animate([{ transform: "translateY(16px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, easing: EASE });
+  animate(el, TOAST_IN, { duration: 180 });
   current = { el, onGone, timer: kind === "error" ? 0 : setTimeout(dismissToast, 6000) };
 }
 
@@ -78,11 +83,11 @@ export function setBanner(text) {
 // ------------------------------------------------------------------ sheets
 let openCount = 0;
 
-function slide(el, opening) {
-  const frames = reducedMotion.matches
-    ? [{ opacity: 0 }, { opacity: 1 }]
-    : [{ transform: window.innerWidth < 1024 ? "translateY(100%)" : "translateY(16px) scale(.98)", opacity: 0 }, { transform: "none", opacity: 1 }];
-  return el.animate(frames, { duration: opening ? 180 : 160, easing: EASE, direction: opening ? "normal" : "reverse", fill: "both" });
+// up from the bottom on phones and tablets; a short rise on desktop, where the sheet is a centred panel
+function slide(el, opening, then = null) {
+  const from = window.innerWidth < 1024 ? "translateY(100%)" : "translateY(16px) scale(.98)";
+  animate(el, [{ transform: from, opacity: 0 }, { transform: "none", opacity: 1 }],
+    { duration: opening ? 180 : 160, direction: opening ? "normal" : "reverse", fill: "both" }, then);
 }
 
 /**
@@ -107,7 +112,7 @@ export function openSheet({ title, build, actions = null, wide = false, label, o
   const close = () => {
     if (closing) return;
     closing = true;
-    slide(dlg, false).onfinish = () => dlg.close();
+    slide(dlg, false, () => dlg.close());
   };
   dlg.addEventListener("close", finish);
   const grip = h("div", { class: "sheet-grip", "aria-hidden": "true" });
@@ -172,8 +177,12 @@ export function confirmSheet({ title, message, confirmText = "Confirmer", danger
 }
 
 // ------------------------------------------------------------------- menus
-/** The menu panel grows out of its button (or shrinks back into it): one Web Animation, no inline style. */
+/**
+ * The menu panel grows out of its button (or shrinks back into it): one Web Animation, no inline style.
+ * Returns the Animation, or null where the browser has no Web Animations.
+ */
 export function morph(button, panel, opening) {
+  if (!panel.animate) return null;
   if (reducedMotion.matches) {
     return panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 100, direction: opening ? "normal" : "reverse", fill: "both" });
   }
@@ -243,19 +252,17 @@ export function actionMenu({ label = "Plus", ariaLabel = "Plus d'actions", title
       panel.replaceChildren();
       append(panel, menuList(list(), choose, title));
       panel.hidden = false;
-      panel.querySelector("button")?.focus();
-      if (!reducedMotion.matches) {
+      panel.querySelector("button")?.focus();  // at the start of the morph, so the keyboard never waits
+      if (!reducedMotion.matches && panel.animate) {
         itemAnims = [...panel.querySelectorAll(".menu-item")].map((el, i) => el.animate(
           [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
           { duration: 100, delay: 130 + Math.min(i, 5) * 20, easing: EASE, fill: "backwards" }));
       }
     }
+    const settle = () => { anim = null; if (!open) panel.hidden = true; };
     anim = morph(trigger, panel, yes);
-    anim.onfinish = () => {
-      anim.cancel();
-      anim = null;
-      if (!open) panel.hidden = true;
-    };
+    if (anim) anim.onfinish = () => { anim.cancel(); settle(); };
+    else settle();
   }
 
   trigger.addEventListener("click", () => {

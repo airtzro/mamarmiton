@@ -303,7 +303,7 @@ function buildShell() {
 
 // the logo: back to the full recipe list (search, filters cleared; the book and the sort kept)
 function goHome() {
-  state.filters = { ...state.filters, text: "", category: "", tags: [] };
+  state.filters = { ...state.filters, text: "", category: "", tags: [], quick: false, cooking: "" };
   const onHome = !location.hash || location.hash === "#/";
   if (onHome && view?.kind === "home") route();  // no hashchange fires, so redraw by hand
 }

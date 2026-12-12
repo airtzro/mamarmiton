@@ -7,7 +7,7 @@
 // so every deploy that changes the page drops the old shell cache.
 // SHELL_REVISION is bumped by hand whenever the list below changes between two server releases.
 const VERSION = "__VERSION__";
-const SHELL_REVISION = 13;
+const SHELL_REVISION = 14;
 const SHELL_CACHE = `mamarmiton-shell-${VERSION}-${SHELL_REVISION}`;
 const PHOTO_CACHE = "mamarmiton-photos";
 const SLOW_NETWORK_MS = 4000;
@@ -21,6 +21,7 @@ const SHELL = [
   "/app/importer.js", "/app/importlogic.js", "/app/backuplogic.js", "/app/textsize.js", "/app/cooks.js", "/app/stats.js", "/app/statslogic.js", "/app/space.js", "/app/freshness.js",
   "/app/install.js", "/app/install-ui.js", "/app/terms.js", "/app/terms-ui.js",
   "/app/printbook.js", "/app/bookview.js", "/app/qr.js", "/app/invitelink.js", "/app/invite-ui.js",
+  "/app/art.js", "/app/recipeparts.js", "/app/devicememory.js",
   "/app/style.css", "/app/manifest.webmanifest",
   "/app/icon.svg", "/app/icon-180.png", "/app/icon-192.png", "/app/icon-512.png",
   "/app/fonts/AtkinsonHyperlegible-Regular.ttf", "/app/fonts/AtkinsonHyperlegible-Bold.ttf",
