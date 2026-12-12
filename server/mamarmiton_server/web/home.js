@@ -2,7 +2,7 @@ import { append, h, icon, clear } from "./dom.js";
 import { allRecipes, displayName, state } from "./state.js";
 import { COOKING_TYPES, DISH_TYPES, MOST_COOKED, QUICK_MINUTES, SORTS, fold, formatMinutes, search, sortRecipes, tagCounts, totalTime } from "./search.js";
 import { lastCookedText, showCooks } from "./cooks.js";
-import { actionMenu, chip, emptyState } from "./ui.js";
+import { chip, emptyState, isPhone, openSheet } from "./ui.js";
 import { hit } from "./usage.js";
 import { installCard } from "./install-ui.js";
 import { ALL, MINE, bookOptions, inBook, validBook } from "./books.js";
@@ -128,23 +128,23 @@ export function renderHome(main, { onNew, onImport, canImport }) {
   f.cooking = f.cooking || "";
 
   const title = h("h1");
-  const searchInput = h("input", { type: "search", id: "q", placeholder: "Rechercher une recette ou un ingrédient…",
-    value: f.text, autocomplete: "off", enterkeyhint: "search" });
+  // on a phone the field shares its line with Filtres: a short placeholder
+  const searchInput = h("input", { type: "search", id: "q", value: f.text, autocomplete: "off", enterkeyhint: "search",
+    placeholder: isPhone() ? "Rechercher…" : "Rechercher une recette ou un ingrédient…" });
   const clearText = h("button", { class: "btn btn-ghost btn-icon search-clear", type: "button", hidden: !f.text, "aria-label": "Effacer le texte",
     onClick: () => { searchInput.value = ""; applyText(); searchInput.focus(); } }, icon("close", 22));
   const searchBox = h("div", { class: "search" }, icon("search", 22),
     h("label", { class: "sr-only", for: "q", text: "Rechercher" }), searchInput, clearText);
 
-  const categories = chipRow("Catégories");  // wraps: every category stays in sight, even on a phone
-  const sortMenu = actionMenu({
-    label: "Trier", ariaLabel: "Trier les recettes", title: "Trier par",
-    button: h("button", { class: "btn btn-ghost home-sort", type: "button" }, icon("sort", 20), "Trier"),
-    items: () => SORTS.map((s) => ({ text: s, checked: s === f.sort,
-      onClick: () => { f.sort = s; if (s === MOST_COOKED) hit("sort_most_cooked"); draw(); } })),
-  });
-  const quick = chipRow("Filtres rapides", "scroll");  // the family's tags can be many: one line that scrolls
+  // one row of categories that scrolls, its right edge fading so the next chips show there is more
+  const categories = chipRow("Catégories", "scroll home-categories");
+  const filterCount = h("span", { class: "chip-count", "aria-hidden": "true" });
+  const filterButton = h("button", { class: "btn btn-secondary home-filter-btn", type: "button", "aria-haspopup": "dialog",
+    onClick: openFilters }, icon("filter", 22), h("span", { text: "Filtres" }), filterCount);
+  const active = h("div", { class: "chip-row scroll", role: "group", "aria-label": "Filtres choisis" });
   const content = h("div", { class: "home-content" });
-  const controls = h("div", { class: "stack" }, searchBox, categories.el, quick.el);
+  const controls = h("div", { class: "stack" },
+    h("div", { class: "home-search-row" }, searchBox, filterButton), categories.el, active);
 
   clear(main).append(h("div", { class: "container stack-lg" }, title, installCard(), controls, content));
 
@@ -154,23 +154,68 @@ export function renderHome(main, { onNew, onImport, canImport }) {
     draw();
   }
 
-  /** Quick filters: rapid recipes, one cooking method each, then the family's tags. */
-  function quickItems(all) {
+  /** The choices of the Filtres sheet, by group: time, cooking method, the family's tags, then the order. */
+  function filterGroups(all) {
     const counts = tagCounts(all);
     f.tags = f.tags.filter((t) => counts.some((c) => fold(c.tag) === fold(t)));  // a deleted tag cannot stay selected
     const methods = COOKING_TYPES.filter((m) => m === f.cooking || all.some((r) => r.type_cuisson === m));
-    return [
-      { key: "quick", text: `Rapide (${QUICK_MINUTES} min ou moins)`, pressed: f.quick, onClick: () => { f.quick = !f.quick; draw(); } },
-      ...methods.map((m) => ({ key: `c:${m}`, text: m, pressed: f.cooking === m, onClick: () => { f.cooking = f.cooking === m ? "" : m; draw(); } })),
-      ...counts.map(({ tag, n }) => {
+    return {
+      time: [{ key: "quick", text: `Rapide (${QUICK_MINUTES} min ou moins)`, pressed: f.quick, onClick: () => { f.quick = !f.quick; draw(); } }],
+      cooking: methods.map((m) => ({ key: m, text: m, pressed: f.cooking === m, onClick: () => { f.cooking = f.cooking === m ? "" : m; draw(); } })),
+      tags: counts.map(({ tag, n }) => {
         const on = f.tags.some((t) => fold(t) === fold(tag));
-        return { key: `t:${fold(tag)}`, text: `#${tag}`, count: n, pressed: on, onClick: () => {
+        return { key: fold(tag), text: `#${tag}`, count: n, pressed: on, onClick: () => {
           f.tags = on ? f.tags.filter((t) => fold(t) !== fold(tag)) : [...f.tags, tag];
           if (!on) hit("tag_filter");
           draw();
         } };
       }),
-    ];
+      sort: SORTS.map((s) => ({ key: s, text: s, pressed: f.sort === s,
+        onClick: () => { f.sort = s; if (s === MOST_COOKED) hit("sort_most_cooked"); draw(); } })),
+    };
+  }
+
+  /** Under the categories, one small chip per filter on: tapping it takes that filter off. */
+  function paintActive(groups) {
+    const on = [...groups.time, ...groups.cooking, ...groups.tags].filter((i) => i.pressed);
+    active.hidden = !on.length;
+    active.replaceChildren(...on.map((item) => h("button", { class: "chip chip-remove", type: "button",
+      "aria-label": `Retirer le filtre ${item.text}`, onClick: () => { item.onClick(); filterButton.focus(); } },
+    h("span", { text: item.text }), icon("close", 16))));
+    filterCount.textContent = String(on.length);
+    filterCount.hidden = !on.length;
+    filterButton.setAttribute("aria-label", on.length ? `Filtres, ${plural(on.length, "actif")}` : "Filtres");
+  }
+
+  // the Filtres sheet while it is open: its chip rows, redrawn with the list so every tap shows at once
+  let sheet = null;
+  function openFilters() {
+    const rows = { time: chipRow("Temps"), cooking: chipRow("Mode de cuisson"), tags: chipRow("Étiquettes"), sort: chipRow("Trier par") };
+    const titles = { time: "Temps", cooking: "Mode de cuisson", tags: "Étiquettes", sort: "Trier par" };
+    const sections = Object.fromEntries(Object.entries(rows).map(([k, row]) =>
+      [k, h("section", { class: "filter-group" }, h("h3", { class: "filter-title", text: titles[k] }), row.el)]));
+    let reset, see;
+    sheet = {
+      paint(groups, shown) {
+        for (const [k, row] of Object.entries(rows)) {
+          row.set(groups[k]);
+          sections[k].hidden = !groups[k].length;
+        }
+        see.textContent = shown ? `Voir ${plural(shown, "recette")}` : "Aucune recette ne correspond";
+        reset.disabled = !(f.quick || f.cooking || f.tags.length || f.sort !== SORTS[0]);
+      },
+    };
+    openSheet({
+      title: "Filtres",
+      build: () => h("div", { class: "filter-groups" }, Object.values(sections)),
+      actions: (close) => [
+        reset = h("button", { class: "btn btn-ghost", type: "button", text: "Effacer",
+          onClick: () => { f.quick = false; f.cooking = ""; f.tags = []; f.sort = SORTS[0]; draw(); } }),
+        see = h("button", { class: "btn btn-primary grow", type: "button", onClick: close }),
+      ],
+      onClose: () => { sheet = null; },
+    });
+    draw();
   }
 
   function emptyBook() {
@@ -211,6 +256,7 @@ export function renderHome(main, { onNew, onImport, canImport }) {
     if (f.category === "partagees") f.category = "";  // replaced by the book switcher
     const book = options.find((o) => o.id === f.book);
     const all = everything.filter((r) => inBook(r, f.book));
+    const groups = filterGroups(all);  // first: it drops a deleted tag from the filters
     const filtered = !!(f.text.trim() || f.category || f.tags.length || f.quick || f.cooking);
     const shown = search(all, f, f.sort);
     const name = state.me ? (state.me.display_name || state.me.username) : "";
@@ -221,7 +267,8 @@ export function renderHome(main, { onNew, onImport, canImport }) {
     clearText.hidden = !f.text;
     categories.set(CATEGORIES.map(([value, text]) => ({ key: value, text, pressed: f.category === value,
       onClick: () => { f.category = value; draw(); } })));
-    quick.set(quickItems(all));
+    paintActive(groups);
+    if (sheet) sheet.paint(groups, shown.length);
 
     clear(content);
     if (!all.length) { content.append(emptyBook()); return; }
@@ -229,10 +276,8 @@ export function renderHome(main, { onNew, onImport, canImport }) {
     if (!shown.length) { content.append(noResult()); return; }
     const heading = filtered ? `${plural(shown.length, "recette")} sur ${all.length}` : "Toutes les recettes";
     content.append(h("section", { class: "home-section" },
-      h("div", { class: "home-list-head" },  // "Trier" sorts this list, so it sits on its heading line
-        h("h2", { class: "home-heading", "aria-live": "polite" }, heading,
-          filtered ? null : h("span", { class: "home-count", text: String(shown.length), "aria-label": plural(shown.length, "recette") })),
-        sortMenu),
+      h("h2", { class: "home-heading", "aria-live": "polite" }, heading,
+        filtered ? null : h("span", { class: "home-count", text: String(shown.length), "aria-label": plural(shown.length, "recette") })),
       h("div", { class: "card-grid" }, shown.map((r) => recipeCard(r, draw)))));
   }
 
@@ -249,5 +294,8 @@ export function renderHome(main, { onNew, onImport, canImport }) {
     timer = setTimeout(applyText, 120);
   });
   draw();
+  // back on the Carnet with, say, Boulangerie chosen: scroll the row so that chip is in sight
+  const chosen = categories.el.querySelector('[aria-pressed="true"]');
+  if (chosen) categories.el.scrollLeft = chosen.offsetLeft - categories.el.offsetLeft - 8;
   return { update: draw };
 }

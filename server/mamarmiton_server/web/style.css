@@ -503,10 +503,26 @@ body.kitchen-open .tabbar, body.kitchen-open .topbar { display: none; }
 .container > h1 { text-wrap: balance; }
 h1 .greet { display: block; margin-bottom: var(--s1); font: 700 1rem/1.375rem var(--font-body); color: var(--ink-soft); }
 
-/* the list's heading on the left, "Trier" on the right */
-.home-list-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
-.home-list-head > .menu-box { flex: none; }
-.home-sort { padding-inline: var(--s3); }
+/* the search field and the Filtres button share a line, at the same height */
+.home-search-row { display: flex; gap: var(--s2); }
+.home-search-row > .search { flex: 1 1 auto; min-width: 0; }
+.home-filter-btn { flex: none; min-height: 3.5rem; padding-inline: var(--s4); }
+.home-filter-btn .chip-count { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.home-search-row input:placeholder-shown { padding-right: var(--s4); }  /* no ✕ button until there is text */
+/* the narrowest phones: the icon alone (the button keeps its name for screen readers) */
+@media (max-width: 359px) { .home-filter-btn > span:not(.chip-count) { display: none; } }
+
+/* categories: one row that scrolls; the right edge fades, so the cut chip says there is more.
+   The end padding lets the last chip scroll clear of the fade. */
+.home-categories { padding-inline-end: var(--s7); mask-image: linear-gradient(to left, transparent, #000 var(--s7)); }
+
+/* a filter that is on: the chip takes it off */
+.chip-remove { gap: var(--s1); background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+
+/* the Filtres sheet: a small title over each group of chips */
+.filter-groups { display: flex; flex-direction: column; gap: var(--s5); }
+.filter-group { display: flex; flex-direction: column; gap: var(--s2); }
+.filter-title { font: 700 1rem/1.5rem var(--font-body); color: var(--ink-soft); }
 
 .home-content { display: flex; flex-direction: column; gap: var(--s6); }
 .home-section { display: flex; flex-direction: column; gap: var(--s3); }
