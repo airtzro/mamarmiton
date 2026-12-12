@@ -5,7 +5,7 @@ import { h, icon } from "./dom.js";
 import { hit } from "./usage.js";
 import { findDurations, formatClock, formatShort, secondsLeft } from "./timers.js";
 
-const timers = [];            // {id, label, seconds, end, done}
+const timers = [];            // {id, label, seconds, end, done, seen}  (seen: a finished timer was touched, so it stops pulsing)
 const labels = new Map();     // id -> text node element, refreshed every tick
 let nextId = 1;
 let tray = null;
@@ -67,8 +67,10 @@ function render() {
     const close = h("button", { class: "btn btn-icon timer-close", type: "button",
       "aria-label": t.done ? `Fermer le minuteur ${t.label}` : `Annuler le minuteur ${t.label}`,
       onClick: () => cancelTimer(t.id) }, icon("close", 22));
-    return h("div", { class: `timer-item${t.done ? " is-done" : ""}`, role: t.done ? "alert" : null },
-      icon("clock", 22), text, close);
+    const item = h("div", { class: `timer-item${t.done ? " is-done" : ""}${t.seen ? " is-seen" : ""}`, role: t.done ? "alert" : null,
+      onClick: () => { t.seen = true; item.classList.add("is-seen"); } },
+    icon("clock", 22), text, close);
+    return item;
   }));
 }
 
@@ -87,7 +89,7 @@ function tick() {
 export function startTimer(label, seconds) {
   hit("timer_start");
   unlockAudio();
-  const t = { id: nextId++, label, seconds, end: Date.now() + seconds * 1000, done: false };
+  const t = { id: nextId++, label, seconds, end: Date.now() + seconds * 1000, done: false, seen: false };
   timers.push(t);
   render();
   if (!ticker) ticker = setInterval(tick, 250);

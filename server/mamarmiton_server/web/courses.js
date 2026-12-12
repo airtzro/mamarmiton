@@ -10,7 +10,7 @@ import { api } from "./api.js";
 import { servingsText } from "./quantities.js";
 import { h, icon, clear } from "./dom.js";
 import { getRecipe, state } from "./state.js";
-import { confirmSheet, openSheet, toast } from "./ui.js";
+import { actionMenu, emptyState, field, openSheet, stepper, toast, undoable } from "./ui.js";
 import { hit, logAisleMove, unlogAisleMove } from "./usage.js";
 import {
   AISLES, addExtra, addRecipe, aisleOf, buildList, foldName, groupByAisle, isEmptyState, mergeShopping, newState,
@@ -146,55 +146,80 @@ async function copyText(text) {
 export function renderCourses(main) {
   hit("shopping_open");
   const list = loadShopping();
-  const listBox = h("div", { class: "stack courses-list" });
-  const input = h("input", { type: "text", id: "extra-item", class: "grow", autocomplete: "off", placeholder: "Ajouter un article (papier absorbant…)", "aria-label": "Nouvel article" });
-  const form = h("form", { class: "row courses-add", onSubmit: (e) => {
+  const recipesBox = h("section", { class: "card pad stack courses-recipes" });
+  const itemsBox = h("div", { class: "stack courses-items" });
+  const extrasBox = h("section", { class: "card pad stack courses-extras" });
+  const counter = h("p", { class: "muted", "aria-live": "polite" });
+
+  const input = h("input", { type: "text", autocomplete: "off", placeholder: "ex. Papier absorbant" });
+  const addField = field({ label: "Ajouter un article", input });
+  const form = h("form", { class: "courses-add", onSubmit: (e) => {
     e.preventDefault();
     if (addExtra(list, input.value)) { input.value = ""; saveShopping(); draw(); }
     input.focus();
-  } }, input, h("button", { class: "btn btn-primary", type: "submit" }, icon("plus", 20), h("span", { text: "Ajouter" })));
+  } }, addField, h("button", { class: "btn btn-secondary", type: "submit" }, icon("plus", 20), h("span", { text: "Ajouter" })));
 
-  const currentText = () => {
-    const items = buildList(selection(list), list.aisles);
-    return toText(items, list.checked, list.extras);
-  };
-  const copyBtn = h("button", { class: "btn btn-secondary", type: "button", onClick: async () => {
+  const currentText = () => toText(buildList(selection(list), list.aisles), list.checked, list.extras);
+  async function copyList() {
     hit("shopping_copy_or_print");
     const ok = await copyText(currentText());
     toast(ok ? "Liste copiée." : "Impossible de copier la liste.", ok ? "ok" : "error");
-  } }, icon("copy", 20), h("span", { class: "btn-label", text: "Copier" }));
-  const shareBtn = h("button", { class: "btn btn-secondary", type: "button", onClick: async () => {
+  }
+  async function shareList() {
     hit("shopping_copy_or_print");
     const text = currentText();
     if (typeof navigator.share === "function") {
       try { await navigator.share({ title: "Liste de courses", text }); return; } catch (e) { if (e && e.name === "AbortError") return; }
     }
     toast((await copyText(text)) ? "Liste copiée." : "Impossible de partager la liste.", "info");
-  } }, icon("share", 20), h("span", { class: "btn-label", text: "Partager" }));
-  const clearBtn = h("button", { class: "btn btn-danger", type: "button", onClick: async () => {
-    const ok = await confirmSheet({ title: "Vider la liste de courses ?", danger: true, confirmText: "Vider",
-      message: "Les recettes, les articles ajoutés et les cases cochées seront effacés." });
-    if (!ok) return;
-    clearState(list); saveShopping(); draw();
-  } }, icon("trash", 20), h("span", { class: "btn-label", text: "Vider" }));
+  }
+
+  /** Apply `change` at once and keep a copy of the list, which "Annuler" puts back (and syncs again). */
+  function undoableChange(message, change) {
+    const before = stateFromDict(JSON.parse(JSON.stringify(stateToDict(list))));
+    change();
+    saveShopping();
+    draw();
+    undoable(message, { undo: () => { replaceState(list, before); saveShopping(); draw(); } });
+  }
+
+  const more = actionMenu({ label: "Plus", title: "La liste de courses", items: [
+    { icon: "copy", text: "Copier", onClick: copyList },
+    { icon: "share", text: "Partager", onClick: shareList },
+    { icon: "trash", text: "Vider", danger: true,
+      onClick: () => undoableChange("Liste de courses vidée.", () => clearState(list)) },
+  ] });
 
   function recipeRow(entry) {
     const recipe = getRecipe(entry.id);
-    const set = (n) => { addRecipe(list, entry.id, n); saveShopping(); draw(); };
-    return h("li", { class: "list-row courses-recipe" },
-      h("a", { class: "grow", href: `#/r/${entry.id}`, text: recipe ? recipe.nom : "Recette indisponible" }),
-      h("div", { class: "stepper small", role: "group", "aria-label": `Quantité pour ${recipe ? recipe.nom : "cette recette"}` },
-        h("button", { class: "btn btn-icon btn-secondary", type: "button", "aria-label": "Moins", disabled: entry.servings <= 1, onClick: () => set(entry.servings - 1) }, icon("minus")),
-        h("output", { class: "stepper-value", text: servingsText(entry.servings, recipe?.pour_unite, true) }),
-        h("button", { class: "btn btn-icon btn-secondary", type: "button", "aria-label": "Plus", disabled: entry.servings >= 99, onClick: () => set(entry.servings + 1) }, icon("plus"))),
-      h("button", { class: "btn btn-icon btn-ghost", type: "button", "aria-label": `Retirer ${recipe ? recipe.nom : "la recette"} de la liste`,
-        onClick: () => { removeRecipe(list, entry.id); saveShopping(); draw(); } }, icon("close")));
+    const name = recipe ? recipe.nom : "Recette indisponible";
+    const servings = stepper({ value: entry.servings, min: 1, max: 99, label: `Quantité pour ${name}`,
+      text: (n) => servingsText(n, recipe?.pour_unite, true),
+      onChange: (n) => { addRecipe(list, entry.id, n); saveShopping(); drawItems(); } });
+    return h("li", { class: "courses-recipe" },
+      h("a", { class: "grow", href: `#/r/${entry.id}`, text: name }),
+      servings.el,
+      h("button", { class: "btn btn-ghost", type: "button", "aria-label": `Retirer ${name} de la liste`,
+        onClick: () => undoableChange(`« ${name} » retirée de la liste.`, () => removeRecipe(list, entry.id)) },
+      icon("close", 20), "Retirer"));
+  }
+
+  // a ticked line fades and goes to the bottom of its group; an unticked one comes back above the ticked ones
+  function placeRow(row, done) {
+    const group = row.parentElement;
+    const firstDone = [...group.children].find((r) => r !== row && r.classList.contains("is-done"));
+    if (done || !firstDone) group.append(row); else firstDone.before(row);
   }
 
   function checkRow(label, done, onToggle, extra = null, note = "") {
-    const box = h("input", { type: "checkbox", checked: done, onChange: (e) => { row.classList.toggle("is-done", e.target.checked); onToggle(e.target.checked); } });
+    const box = h("input", { type: "checkbox", checked: done, onChange: (e) => {
+      row.classList.toggle("is-done", e.target.checked);
+      placeRow(row, e.target.checked);
+      onToggle(e.target.checked);
+      updateCounter();
+    } });
     const row = h("li", { class: `shop-row${done ? " is-done" : ""}` },
-      h("label", {}, box, h("span", { class: "shop-text" }, h("span", { class: "shop-label", text: label }), note ? h("span", { class: "shop-note muted", text: note }) : null)),
+      h("label", {}, box, h("span", { class: "shop-text" }, h("span", { class: "shop-label", text: label }), note ? h("span", { class: "shop-note", text: note }) : null)),
       extra);
     return row;
   }
@@ -239,11 +264,11 @@ export function renderCourses(main) {
   function dropTargetAt(x, y) {
     const el = document.elementFromPoint(x, y);
     const zone = el && el.closest("[data-aisle]");
-    return zone && (listBox.contains(zone) || tray.contains(zone)) ? zone.dataset.aisle : null;
+    return zone && (itemsBox.contains(zone) || tray.contains(zone)) ? zone.dataset.aisle : null;
   }
 
   function highlight(aisle) {
-    for (const zone of [...listBox.querySelectorAll("[data-aisle]"), ...tray.children]) {
+    for (const zone of [...itemsBox.querySelectorAll("[data-aisle]"), ...tray.children]) {
       zone.classList.toggle("is-drop-target", zone.dataset.aisle === aisle && aisle !== drag?.item.aisle);
     }
   }
@@ -302,55 +327,68 @@ export function renderCourses(main) {
     return button;
   }
 
-  function draw() {
+  // ------------------------------------------------ drawing
+  const openCount = (items) => items.filter((i) => !list.checked.has(i.key)).length + list.extras.filter((e) => !e.done).length;
+  const isEmpty = () => !list.recipes.length && !list.extras.length;
+  const doneLast = (rows, isDone) => [...rows.filter((r) => !isDone(r)), ...rows.filter(isDone)];
+
+  function updateCounter() {
+    const items = buildList(selection(list), list.aisles);
+    const open = openCount(items);
+    counter.textContent = isEmpty() ? "" : `${open} article${open > 1 ? "s" : ""} à acheter`;
+  }
+
+  function drawItems() {
     endDrag();
+    const items = buildList(selection(list), list.aisles);
+    clear(itemsBox);
+    for (const [aisle, group] of groupByAisle(items)) {
+      const rows = doneLast(group, (item) => list.checked.has(item.key)).map((item) => {
+        const row = checkRow(itemLabel(item), list.checked.has(item.key), (on) => { setChecked(list, item.key, on); saveShopping(); }, null,
+          item.recipes.join(", "));
+        row.append(grip(item, row));
+        return row;
+      });
+      itemsBox.append(h("section", { class: "card pad stack aisle-section", "data-aisle": aisle },
+        h("h2", { text: aisle }), h("ul", { class: "shopping" }, rows)));
+    }
+    if (list.recipes.length && !items.length) itemsBox.append(h("p", { class: "muted", text: "Les recettes choisies n'ont aucun ingrédient." }));
+    updateCounter();
+  }
+
+  function drawExtras() {
+    const indexed = list.extras.map((extra, i) => ({ extra, i }));
+    const rows = doneLast(indexed, ({ extra }) => extra.done).map(({ extra, i }) =>
+      checkRow(extra.text, extra.done, (on) => { extra.done = on; saveShopping(); },
+        h("button", { class: "btn btn-icon btn-ghost", type: "button", "aria-label": `Retirer ${extra.text}`,
+          onClick: () => { list.extras.splice(i, 1); saveShopping(); draw(); } }, icon("close", 20))));
+    clear(extrasBox).append(h("h2", { text: "Autres articles" }), form, rows.length ? h("ul", { class: "shopping" }, rows) : null);
+  }
+
+  function drawRecipes() {
+    recipesBox.hidden = !list.recipes.length;
+    clear(recipesBox).append(h("h2", { text: "Recettes" }), h("ul", { class: "courses-recipe-list" }, list.recipes.map(recipeRow)));
+  }
+
+  function draw() {
     if (state.entries.size) {   // recipes deleted since: forget them (nothing to compare with before the first sync)
       const items0 = buildList(selection(list));
       prune(list, new Set(state.entries.keys()), new Set(items0.map((i) => i.key)));
     }
-    const items = buildList(selection(list), list.aisles);
-    const open = items.filter((i) => !list.checked.has(i.key)).length + list.extras.filter((e) => !e.done).length;
-    const empty = !list.recipes.length && !list.extras.length;
-    clear(listBox);
-    if (empty) {
-      listBox.append(h("div", { class: "empty card pad" },
-        h("p", { class: "serif", text: "Votre liste de courses est vide." }),
-        h("p", { class: "muted", text: "Ouvrez une recette et touchez « Ajouter aux courses » : les quantités sont additionnées et rangées par rayon." }),
-        h("a", { class: "btn btn-primary", href: "#/" }, "Voir les recettes")));
-    } else {
-      if (list.recipes.length) {
-        listBox.append(h("section", { class: "card pad" }, h("h2", { class: "serif", text: "Recettes" }),
-          h("ul", { class: "plain-list" }, list.recipes.map(recipeRow))));
-      }
-      for (const [aisle, group] of groupByAisle(items)) {
-        listBox.append(h("section", { class: "card pad aisle-section", "data-aisle": aisle }, h("h2", { class: "serif", text: aisle }),
-          h("ul", { class: "shopping" }, group.map((item) => {
-            const row = checkRow(itemLabel(item), list.checked.has(item.key), (on) => { setChecked(list, item.key, on); saveShopping(); }, null,
-              item.recipes.join(", "));
-            row.append(grip(item, row));
-            return row;
-          }))));
-      }
-      if (list.extras.length) {
-        listBox.append(h("section", { class: "card pad" }, h("h2", { class: "serif", text: "Autres articles" }),
-          h("ul", { class: "shopping" }, list.extras.map((extra, i) =>
-            checkRow(extra.text, extra.done, (on) => { extra.done = on; saveShopping(); },
-              h("button", { class: "btn btn-icon btn-ghost", type: "button", "aria-label": `Retirer ${extra.text}`,
-                onClick: () => { list.extras.splice(i, 1); saveShopping(); draw(); } }, icon("close", 20)))))));
-      }
-      if (!items.length && !list.extras.length) listBox.append(h("p", { class: "muted", text: "Les recettes choisies n'ont aucun ingrédient." }));
-    }
-    counter.textContent = empty ? "" : `${open} article${open > 1 ? "s" : ""} à acheter`;
-    for (const b of [copyBtn, shareBtn, clearBtn]) b.disabled = empty;
+    drawItems();
+    drawExtras();
+    drawRecipes();
+    emptyBox.hidden = !isEmpty();
+    more.querySelector("button").disabled = isEmpty();
   }
 
-  const counter = h("p", { class: "muted", "aria-live": "polite" });
+  const emptyBox = h("div", { class: "card" }, emptyState({ icon: "cart", title: "Votre liste de courses est vide",
+    text: "Ouvrez une recette et touchez « Ajouter aux courses » : les quantités sont additionnées et rangées par rayon.",
+    action: h("a", { class: "btn btn-primary", href: "#/" }, "Voir les recettes") }));
   document.title = "Courses · Mamarmiton";
-  clear(main).append(h("div", { class: "container courses" },
-    h("div", { class: "detail-bar" },
-      h("a", { class: "btn btn-ghost", href: "#/" }, icon("back", 20), h("span", { text: "Toutes les recettes" })),
-      h("div", { class: "actions" }, copyBtn, shareBtn, clearBtn)),
-    h("h1", { class: "serif", text: "Courses" }), counter, form, listBox, tray));
+  clear(main).append(h("div", { class: "container narrow courses" },
+    h("div", { class: "row between wrap" }, h("h1", { text: "Courses" }), more),
+    counter, emptyBox, itemsBox, extrasBox, recipesBox, tray));
   draw();
   return { update: draw };
 }

@@ -297,6 +297,24 @@ export function toText(items, checked = new Set(), extras = [], title = "Liste d
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
+/**
+ * The ingredient names the book already uses, for the editor's suggestions: one spelling per name (accents
+ * and case ignored), the most used first. Typing the same spelling keeps the shopping list's merging clean.
+ */
+export function ingredientNames(recipes) {
+  const seen = new Map();
+  for (const recipe of recipes) {
+    for (const { nom } of recipe.ingredients || []) {
+      const name = String(nom || "").trim();
+      const key = fold(name);
+      if (!key) continue;
+      const known = seen.get(key);
+      if (known) known.n += 1; else seen.set(key, { name, key, n: 1 });
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.n - a.n || byText(a.key, b.key)).map((e) => e.name);
+}
+
 // ------------------------------------------------------------------ state
 const clampServings = (n) => Math.max(1, Math.min(99, Math.trunc(n)));
 

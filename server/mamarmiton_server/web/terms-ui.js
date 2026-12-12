@@ -2,6 +2,7 @@
 import { api } from "./api.js";
 import { h } from "./dom.js";
 import { busy, openSheet } from "./ui.js";
+import { formError, setFormError } from "./accountkit.js";
 import { LEGAL_LINKS, needsTermsPrompt, termsPromptText } from "./terms.js";
 
 const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener", text });
@@ -44,10 +45,10 @@ export function askForTermsIfNeeded(me, { onSignOut, onAccepted }) {
       if (!accepted) onSignOut();  // Escape, the cross or the backdrop: the same as "Me déconnecter"
     },
     build: (close) => {
-      const error = h("p", { class: "form-error", role: "alert" });
-      const ok = h("button", { class: "btn btn-primary", type: "button", text: "J'accepte" });
+      const error = formError();
+      const ok = h("button", { class: "btn btn-primary btn-big", type: "button", text: "J'accepte" });
       ok.addEventListener("click", () => busy(ok, async () => {
-        error.textContent = "";
+        setFormError(error, "");
         try {
           const result = await api.acceptTerms(me.terms_current);
           accepted = true;
@@ -55,18 +56,18 @@ export function askForTermsIfNeeded(me, { onSignOut, onAccepted }) {
           close();
         } catch (err) {
           if (err.offline) { accepted = true; close(); return; }  // asked again once back online
-          error.textContent = err.message;
+          setFormError(error, err.message);
         }
       }));
       return h("div", { class: "stack" },
         h("p", { text }),
-        h("ul", { class: "stack" },
+        h("ul", { class: "legal-list" },
           h("li", {}, link("/cgu", "Conditions d'utilisation")),
           h("li", {}, link("/confidentialite", "Politique de confidentialité")),
           h("li", {}, link("/mentions-legales", "Mentions légales"))),
         error,
         h("div", { class: "row end wrap" },
-          h("button", { class: "btn btn-secondary", type: "button", onClick: close, text: "Me déconnecter" }),
+          h("button", { class: "btn btn-ghost", type: "button", onClick: close, text: "Me déconnecter" }),
           ok));
     },
   });

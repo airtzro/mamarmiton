@@ -1,6 +1,7 @@
 // The "Installer l'application" card on the recipe list, and the dialog with the steps for each device.
 import { h, icon, clear } from "./dom.js";
 import { openSheet, toast } from "./ui.js";
+import { chipChoice } from "./accountkit.js";
 import { hit } from "./usage.js";
 import { PLATFORMS, canPromptInstall, detectPlatform, dismissInstall, installSteps, isInstalled, promptInstall, shouldOfferInstall } from "./install.js";
 
@@ -21,16 +22,10 @@ export function openInstallDialog() {
     build: (close) => {
       let shown = mine.os;
       const steps = h("ol", { class: "install-steps" });
-      const native = h("div");
-      const tabs = PLATFORMS.map(([id, label]) => h("button", {
-        class: `chip-btn${id === shown ? " is-on" : ""}`, type: "button", "aria-pressed": String(id === shown), text: label,
-        onClick: () => { shown = id; paint(); } }));
+      const native = h("div", { class: "stack" });
+      const devices = chipChoice({ options: PLATFORMS, value: shown, label: "Votre appareil",
+        onPick: (id) => { shown = id; paint(); } });
       function paint() {
-        for (const [i, b] of tabs.entries()) {
-          const on = PLATFORMS[i][0] === shown;
-          b.classList.toggle("is-on", on);
-          b.setAttribute("aria-pressed", String(on));
-        }
         // on another device than this one, the browser is unknown: give the usual one there
         const browser = shown === mine.os ? mine.browser : shown === "ios" ? "safari" : "chrome";
         clear(steps).append(...installSteps(shown, browser).map((text) => h("li", { text })));
@@ -44,9 +39,7 @@ export function openInstallDialog() {
       paint();
       return h("div", { class: "stack" },
         h("p", { text: "Mamarmiton s'ouvre alors d'une simple touche, comme une vraie application, et marche même sans connexion." }),
-        h("div", { class: "row wrap", role: "group", "aria-label": "Votre appareil" }, tabs),
-        native, steps,
-        h("div", { class: "row end" }, h("button", { class: "btn btn-secondary", type: "button", onClick: close, text: "Fermer" })));
+        devices, native, steps);
     },
   });
   hit("install_help");
@@ -61,7 +54,7 @@ export function installCard() {
         ? "Installez Mamarmiton sur votre ordinateur" : "Mettez Mamarmiton sur votre écran d'accueil" }),
       h("p", { class: "muted", text: "Il s'ouvre d'une touche, comme une application." })),
     h("div", { class: "row wrap install-actions" },
-      h("button", { class: "btn btn-primary", type: "button", text: "Comment faire ?",
+      h("button", { class: "btn btn-secondary", type: "button", text: "Comment faire ?",
         onClick: openInstallDialog }),
       h("button", { class: "btn btn-ghost", type: "button", text: "Plus tard", onClick: () => { dismissInstall(); hide(); } })));
   function hide() { card.hidden = true; }

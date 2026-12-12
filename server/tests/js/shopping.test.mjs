@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { frac } from "../../mamarmiton_server/web/quantities.js";
 import {
-  AISLES, addExtra, addRecipe, aisleOf, aislesFromDict, buildList, clearState, formatAmount, groupByAisle, itemLabel, newState,
+  AISLES, addExtra, addRecipe, aisleOf, aislesFromDict, buildList, clearState, formatAmount, groupByAisle, ingredientNames, itemLabel, newState,
   mergeShopping, parseAmount, prune, removeRecipe, setAisle, setChecked, stateFromDict, stateToDict, toText,
 } from "../../mamarmiton_server/web/shopping.js";
 
@@ -227,4 +227,11 @@ test("merge: when both changed the same thing this device wins; no base = union"
   assert.deepEqual(union.recipes.map((r) => r.id), ["a", "b"]);
   assert.deepEqual(union.aisles, { sel: "Autres" });
   assert.deepEqual(union.extras, [{ text: "pile", done: false }]);
+});
+
+test("ingredient suggestions: one spelling per name, most used first", () => {
+  const a = recipe("A", 2, ["Farine", "1"], ["oeufs", "2"], ["Beurre", ""]);
+  const b = recipe("B", 2, ["farine", "1"], ["OEUFS", "2"], ["Sel", ""], ["", "1"]);
+  const c = recipe("C", 2, ["FARINE", "1"], ["Beurre", ""]);
+  assert.deepEqual(ingredientNames([a, b, c]), ["Farine", "Beurre", "oeufs", "Sel"]);
 });

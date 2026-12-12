@@ -4,15 +4,13 @@ import { h, icon, clear } from "./dom.js";
 import { allRecipes, applyEntry, canEdit, getRecipe, newId, photos, saveRecipe, setFavorite, state, sync } from "./state.js";
 import { COMMON_UNITS, joinAmountUnit, servingsText, splitAmountUnit } from "./quantities.js";
 import { COOKING_TYPES, DISH_TYPES, MAX_TAGS, MAX_TAG_LEN, fold, normalizeTags, tagCounts } from "./search.js";
-import { busy, confirmSheet, openSheet, toast } from "./ui.js";
+import { ingredientNames } from "./shopping.js";
+import { busy, confirmSheet, field, openSheet, setFieldError, stepper, toast } from "./ui.js";
+
+const MAX_SUGGESTED_INGREDIENTS = 400;
 
 const stripStepNumber = (line) =>
   line.replace(/^\s*(?:[ée]tape\s*)?\d{1,2}\s*[).:\-–]\s*|^\s*[-•*]\s*/i, "").trim();
-
-const toInt = (value, fallback, min) => {
-  const m = /\d+/.exec(String(value ?? ""));
-  return m ? Math.max(min, Number(m[0])) : fallback;
-};
 
 /** "1 h 30", "1h30", "45" -> minutes (same idea as models.parse_minutes). */
 export function parseMinutes(value) {
@@ -24,20 +22,18 @@ export function parseMinutes(value) {
   return n ? Math.round(Number(n[0])) : 0;
 }
 
-function field(label, input, { hint, id } = {}) {
-  id = id || `e-${Math.random().toString(36).slice(2, 8)}`;
-  input.id = id;
-  return h("div", { class: "field" }, h("label", { for: id, text: label }), input, hint ? h("p", { class: "hint", text: hint }) : null);
-}
-
 function select(options, value) {
   return h("select", {}, options.map((o) => h("option", { value: o, text: o, selected: o === value })));
 }
 
+let rowUid = 0;
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+
+// ------------------------------------------------------------ the two versions of a recipe
 function summaryOf(recipe) {
   const ings = (recipe.ingredients || []).map((i) => (i["quantité"] ? `${i["quantité"]} ${i.nom}` : i.nom));
   return h("div", { class: "stack small" },
-    h("h3", { class: "serif", text: recipe.nom || "Recette sans nom" }),
+    h("p", { class: "t-heading", text: recipe.nom || "Recette sans nom" }),
     h("p", { class: "muted", text: `${recipe.type_plat || ""} · ${recipe.type_cuisson || ""} · préparation ${recipe.temps || 0} min · cuisson ${recipe.temps_cuisson || 0} min · ${servingsText(recipe.pour || 0, recipe.pour_unite, true)}` }),
     h("h4", { text: "Ingrédients" }), ings.length ? h("ul", {}, ings.map((t) => h("li", { text: t }))) : h("p", { class: "muted", text: "Aucun." }),
     h("h4", { text: "Étapes" }), (recipe.etapes || []).length ? h("ol", {}, recipe.etapes.map((t) => h("li", { text: t }))) : h("p", { class: "muted", text: "Aucune." }),
@@ -50,20 +46,115 @@ function askConflict(mine, current) {
     let answer = "cancel";
     openSheet({
       title: "Cette recette a changé", wide: true, onClose: () => resolve(answer),
-      build: (close) => {
+      build: () => h("div", { class: "stack" },
+        h("p", { text: "Quelqu'un d'autre a enregistré cette recette pendant que vous la modifiiez. Quelle version voulez-vous garder ?" }),
+        h("div", { class: "editor-compare" },
+          h("section", { class: "card pad stack" }, h("h3", { text: "Ma version" }), summaryOf(mine)),
+          h("section", { class: "card pad stack" }, h("h3", { text: "Version enregistrée" }), summaryOf(current.recipe)))),
+      actions: (close) => {
         const pick = (value) => () => { answer = value; close(); };
-        return h("div", { class: "stack" },
-          h("p", { text: "Quelqu'un d'autre a enregistré cette recette pendant que vous la modifiiez. Quelle version voulez-vous garder ?" }),
-          h("div", { class: "compare" },
-            h("section", { class: "card pad" }, h("h2", { class: "serif", text: "Ma version" }), summaryOf(mine)),
-            h("section", { class: "card pad" }, h("h2", { class: "serif", text: "Version enregistrée" }), summaryOf(current.recipe))),
-          h("div", { class: "row end wrap" },
-            h("button", { class: "btn btn-secondary", type: "button", onClick: pick("cancel"), text: "Je décide plus tard" }),
-            h("button", { class: "btn btn-secondary", type: "button", onClick: pick("theirs"), text: "Garder la version enregistrée" }),
-            h("button", { class: "btn btn-primary", type: "button", onClick: pick("mine"), text: "Garder ma version" })));
+        return [
+          h("button", { class: "btn btn-secondary", type: "button", onClick: pick("cancel"), text: "Je décide plus tard" }),
+          h("button", { class: "btn btn-secondary", type: "button", onClick: pick("theirs"), text: "Garder la version enregistrée" }),
+          h("button", { class: "btn btn-primary", type: "button", onClick: pick("mine"), text: "Garder ma version" }),
+        ];
       },
     });
   });
+}
+
+// ------------------------------------------------------------ rows that can be reordered
+/**
+ * A list of rows (ingredients, steps) that can be moved by the grip (mouse, finger or pen) or, for the
+ * keyboard and screen readers, with "Monter" and "Descendre". `name` words the buttons ("ingrédient"),
+ * `announce(text)` tells the screen reader where a row went, `fallback()` is what takes the focus
+ * when the last row is removed. `add({content, first, data, label, onNumber})` puts a row in.
+ */
+function reorderable({ name, announce, fallback }) {
+  const box = h("ul", { class: "editor-rows" });
+  const byRow = new Map();   // <li> -> entry
+  const entries = () => [...box.children].map((li) => byRow.get(li));
+  let dragged = null;
+
+  function refresh() {
+    entries().forEach((entry, i, all) => {
+      entry.up.disabled = i === 0;
+      entry.down.disabled = i === all.length - 1;
+      for (const [button, text] of [[entry.up, "Monter"], [entry.down, "Descendre"], [entry.gone, "Retirer"]]) {
+        button.setAttribute("aria-label", `${text} (${name} ${i + 1})`);
+      }
+      if (entry.onNumber) entry.onNumber(i + 1);
+    });
+  }
+
+  function said(entry) {
+    const all = entries();
+    const label = entry.label();
+    announce(`${name[0].toUpperCase()}${name.slice(1)} ${label ? `« ${label} »` : ""} : position ${all.indexOf(entry) + 1} sur ${all.length}.`);
+  }
+
+  function move(entry, delta) {
+    const sibling = delta < 0 ? entry.row.previousElementSibling : entry.row.nextElementSibling;
+    if (!sibling) return;
+    if (delta < 0) sibling.before(entry.row); else sibling.after(entry.row);
+    refresh();
+    said(entry);
+    // a moved row can now be first or last: keep the focus on a button that still works
+    const [wanted, other] = delta < 0 ? [entry.up, entry.down] : [entry.down, entry.up];
+    (wanted.disabled ? other : wanted).focus();
+  }
+
+  function remove(entry) {
+    const index = entries().indexOf(entry);
+    entry.row.remove();
+    byRow.delete(entry.row);
+    refresh();
+    const rest = entries();
+    (rest[Math.min(index, rest.length - 1)]?.first ?? fallback()).focus();
+  }
+
+  // dragging: the row follows the pointer by changing places with the row under it
+  box.addEventListener("pointermove", (e) => {
+    if (!dragged) return;
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".editor-row");
+    if (!over || over === dragged.row || !box.contains(over)) return;
+    const box_ = over.getBoundingClientRect();
+    const middle = box_.top + box_.height / 2;
+    const after = over.compareDocumentPosition(dragged.row) & Node.DOCUMENT_POSITION_PRECEDING;
+    if (after && e.clientY > middle) over.after(dragged.row);
+    else if (!after && e.clientY < middle) over.before(dragged.row);
+  });
+  const drop = () => {
+    if (!dragged) return;
+    dragged.row.classList.remove("is-dragging");
+    const entry = dragged;
+    dragged = null;
+    refresh();
+    said(entry);
+  };
+  box.addEventListener("pointerup", drop);
+  box.addEventListener("pointercancel", drop);
+
+  function add({ content, first, data, label = () => "", onNumber = null }) {
+    const button = (iconName, text, onClick) =>
+      h("button", { class: "btn btn-ghost", type: "button", onClick }, icon(iconName, 20), text);
+    const entry = { first, data, label, onNumber, up: button("up", "Monter", () => move(entry, -1)),
+      down: button("down", "Descendre", () => move(entry, 1)), gone: button("close", "Retirer", () => remove(entry)) };
+    const handle = h("span", { class: "editor-handle", "aria-hidden": "true", onPointerdown: (e) => {
+      if (e.button !== 0) return;
+      dragged = entry;
+      entry.row.classList.add("is-dragging");
+      box.setPointerCapture(e.pointerId);   // on the list: the grip moves with its row, and would lose the capture
+    } }, icon("grip", 22));
+    entry.row = h("li", { class: "editor-row" }, handle, h("div", { class: "editor-row-main" }, content),
+      h("div", { class: "editor-row-actions" }, entry.up, entry.down, entry.gone));
+    byRow.set(entry.row, entry);
+    box.append(entry.row);
+    refresh();
+    return entry;
+  }
+
+  return { el: box, entries, add };
 }
 
 /**
@@ -86,26 +177,34 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
   document.title = `${id ? "Modifier" : "Nouvelle recette"} · Mamarmiton`;
 
   const error = h("p", { class: "form-error", role: "alert" });
+  const announcer = h("p", { class: "sr-only", role: "status" });
+  const announce = (text) => { announcer.textContent = text; };
+
+  // ---- title and category
   const nom = h("input", { type: "text", maxlength: 200, value: init?.nom ?? "", placeholder: "ex. Gâteau au chocolat de mamie", autocomplete: "off", enterkeyhint: "next" });
+  const nomField = field({ label: "Nom de la recette", input: nom, help: "Seul le nom est obligatoire. Le reste peut être complété plus tard." });
+  nom.addEventListener("input", () => setFieldError(nomField, ""));
   const dish = select(DISH_TYPES, init?.type_plat ?? "Plat");
   const cooking = select(COOKING_TYPES, init?.type_cuisson ?? "Sans cuisson");
+  const fav = h("input", { type: "checkbox", checked: existing?.favori ?? false });
+
+  // ---- times and servings
   const prep = h("input", { type: "text", inputmode: "numeric", value: init?.temps ? String(init.temps) : "", placeholder: "ex. 20" });
   const cook = h("input", { type: "text", inputmode: "numeric", value: init?.temps_cuisson ? String(init.temps_cuisson) : "", placeholder: "ex. 45" });
-  const pour = h("input", { type: "number", min: 1, max: 99, inputmode: "numeric", value: String(init?.pour ?? 4), "aria-label": "Nombre" });
-  const unite = h("input", { type: "text", maxlength: 40, value: init?.pour_unite ?? "", placeholder: "personnes", "aria-label": "Unité (personnes, crêpes, parts…)" });
-  const fav = h("input", { type: "checkbox", checked: existing?.favori ?? false });
-  const steps = h("textarea", { rows: 8, placeholder: "Une étape par ligne" });
-  steps.value = (init?.etapes ?? []).join("\n");
+  let servings = Math.min(99, Math.max(1, Math.trunc(Number(init?.pour)) || 4));
+  const servingsStepper = stepper({ value: servings, min: 1, max: 99, label: "Nombre de portions", onChange: (n) => { servings = n; } });
+  const unite = h("input", { type: "text", maxlength: 40, value: init?.pour_unite ?? "", placeholder: "personnes" });
+
+  // ---- notes
   const notes = h("textarea", { rows: 4, maxlength: 20000, placeholder: "Un conseil, une variante, un souvenir…" });
   notes.value = init?.notes ?? "";
   const source = h("input", { type: "text", maxlength: 500, value: init?.source ?? base.source ?? "", placeholder: "ex. Mamie Jeanne, ou https://…", autocomplete: "off" });
 
   // ---- tags: type + Enter or comma adds a chip
   let tags = normalizeTags(init?.tags);
-  const tagInput = h("input", { type: "text", maxlength: MAX_TAG_LEN * 3, placeholder: "ex. Noël", autocomplete: "off",
-    enterkeyhint: "done", "aria-label": "Ajouter une étiquette" });
-  const tagChips = h("div", { class: "chip-wrap" });
-  const tagSuggest = h("div", { class: "chip-wrap", role: "group", "aria-label": "Étiquettes déjà utilisées" });
+  const tagInput = h("input", { type: "text", maxlength: MAX_TAG_LEN * 3, placeholder: "ex. Noël", autocomplete: "off", enterkeyhint: "done" });
+  const tagChips = h("div", { class: "chip-row" });
+  const tagSuggest = h("div", { class: "chip-row", role: "group", "aria-label": "Étiquettes déjà utilisées" });
   const knownTags = tagCounts(allRecipes());
   function addTags(...names) {
     const before = tags.length;
@@ -113,15 +212,14 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
     if (tags.length > before) hit("tag_add");
     drawTags();
   }
-  // the chip buttons stay out of the Tab order, so Tab goes from field to field as in the desktop app
   function drawTags() {
-    clear(tagChips).append(...tags.map((t) => h("button", { class: "chip-btn chip-tag is-on", type: "button", tabindex: "-1",
+    clear(tagChips).append(...tags.map((t) => h("button", { class: "editor-tag is-on", type: "button",
       "aria-label": `Retirer l'étiquette ${t}`, onClick: () => { tags = tags.filter((x) => fold(x) !== fold(t)); drawTags(); } },
     `#${t}`, icon("close", 16))));
     const typed = fold(tagInput.value);
     const have = new Set(tags.map(fold));
     const options = knownTags.filter(({ tag }) => !have.has(fold(tag)) && fold(tag).includes(typed)).slice(0, 12);
-    clear(tagSuggest).append(...options.map(({ tag }) => h("button", { class: "chip-btn chip-tag", type: "button", tabindex: "-1",
+    clear(tagSuggest).append(...options.map(({ tag }) => h("button", { class: "editor-tag", type: "button",
       onClick: () => { tagInput.value = ""; addTags(tag); } }, icon("plus", 16), tag)));
     tagInput.disabled = tags.length >= MAX_TAGS;
   }
@@ -141,32 +239,47 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
   });
   drawTags();
 
-  // ---- ingredient rows
-  const datalist = h("datalist", { id: "units" }, COMMON_UNITS.map((u) => h("option", { value: u })));
-  const rowsBox = h("div", { class: "ing-rows" });
-  const rows = [];
-  function addRow(ingredient, focus = false) {
+  // ---- ingredient rows (names suggested from the book's own, so the shopping list merges them)
+  const units = h("datalist", { id: "units" }, COMMON_UNITS.map((u) => h("option", { value: u })));
+  const names = h("datalist", { id: "ingredient-names" },
+    ingredientNames(allRecipes()).slice(0, MAX_SUGGESTED_INGREDIENTS).map((n) => h("option", { value: n })));
+  const ingredientList = reorderable({ name: "ingrédient", announce, fallback: () => addIngredientBtn });
+  function addIngredient(ingredient, focus = false) {
     const [amountText, unitText] = ingredient ? splitAmountUnit(ingredient.quantite) : ["", ""];
-    const name = h("input", { type: "text", "aria-label": "Ingrédient", placeholder: "ex. Farine", value: ingredient?.nom ?? "", enterkeyhint: "next" });
-    const amount = h("input", { type: "text", inputmode: "decimal", "aria-label": "Quantité", placeholder: "ex. 500", value: amountText, enterkeyhint: "next" });
-    const unit = h("input", { type: "text", "aria-label": "Unité", placeholder: "unité", list: "units", value: unitText, autocomplete: "off", enterkeyhint: "next" });
-    const remove = h("button", { class: "btn btn-icon btn-ghost", type: "button", tabindex: "-1", "aria-label": "Retirer cet ingrédient" }, icon("close", 18));
-    const row = h("div", { class: "ing-row" }, name, h("div", { class: "ing-qty" }, amount, unit), remove);
-    const entry_ = { row, name, amount, unit };
-    remove.addEventListener("click", () => { rows.splice(rows.indexOf(entry_), 1); row.remove(); (rows.at(-1)?.name || addBtn).focus(); });
+    const name = h("input", { type: "text", list: "ingredient-names", placeholder: "ex. Farine", value: ingredient?.nom ?? "", autocomplete: "off", enterkeyhint: "next" });
+    const amount = h("input", { type: "text", inputmode: "decimal", placeholder: "ex. 500", value: amountText, enterkeyhint: "next" });
+    const unit = h("input", { type: "text", list: "units", placeholder: "unité", value: unitText, autocomplete: "off", enterkeyhint: "next" });
     const go = (next) => (e) => { if (e.key === "Enter") { e.preventDefault(); next(); } };
     name.addEventListener("keydown", go(() => amount.focus()));
     amount.addEventListener("keydown", go(() => unit.focus()));
-    unit.addEventListener("keydown", go(() => addRow(null, true)));
-    rows.push(entry_);
-    rowsBox.append(row);
+    unit.addEventListener("keydown", go(() => addIngredient(null, true)));
+    ingredientList.add({
+      first: name, data: { name, amount, unit }, label: () => name.value.trim(),
+      content: h("div", { class: "editor-ingredient" },
+        field({ label: "Ingrédient", input: name }), field({ label: "Quantité", input: amount }), field({ label: "Unité", input: unit })),
+    });
     if (focus) name.focus();
   }
-  const addBtn = h("button", { class: "btn btn-secondary", type: "button", onClick: () => addRow(null, true) }, icon("plus", 18), "Ajouter un ingrédient");
-  for (const ing of init?.ingredients ?? []) addRow(ing);
-  if (!rows.length) addRow(null);
+  const addIngredientBtn = h("button", { class: "btn btn-secondary", type: "button", onClick: () => addIngredient(null, true) }, icon("plus", 18), "Ajouter un ingrédient");
+  for (const ing of init?.ingredients ?? []) addIngredient(ing);
+  if (!ingredientList.entries().length) addIngredient(null);
 
-  // ---- photos
+  // ---- step rows
+  const stepList = reorderable({ name: "étape", announce, fallback: () => addStepBtn });
+  function addStep(text = "", focus = false) {
+    const area = h("textarea", { rows: 2 });
+    area.value = text;
+    const stepField = field({ label: "Étape", input: area });
+    const label = stepField.querySelector("label");
+    stepList.add({ first: area, data: area, label: () => area.value.trim().slice(0, 40), content: stepField,
+      onNumber: (n) => { label.textContent = `Étape ${n}`; } });
+    if (focus) area.focus();
+  }
+  const addStepBtn = h("button", { class: "btn btn-secondary", type: "button", onClick: () => addStep("", true) }, icon("plus", 18), "Ajouter une étape");
+  for (const step of init?.etapes ?? []) addStep(step);
+  if (!stepList.entries().length) addStep();
+
+  // ---- photos: the picker, or image files dropped anywhere on the editor (desktop)
   const removedImages = new Set();
   const pending = [];  // {file, url}
   const photoGrid = h("div", { class: "photo-grid" });
@@ -187,14 +300,16 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
           onClick: () => { URL.revokeObjectURL(p.url); pending.splice(i, 1); drawPhotos(); }, text: "Retirer" })));
     });
   }
+  function addPhotos(files) {
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    if (images.length < files.length) toast("Seules les photos peuvent être ajoutées ici.", "info");
+    for (const file of images) pending.push({ file, url: URL.createObjectURL(file) });
+    drawPhotos();
+  }
   const pick = (capture) => {
     const input = h("input", { type: "file", accept: "image/*", class: "sr-only", tabindex: "-1", "aria-hidden": "true", multiple: !capture });
     if (capture) input.setAttribute("capture", "environment");
-    input.addEventListener("change", () => {
-      for (const file of input.files) pending.push({ file, url: URL.createObjectURL(file) });
-      input.value = "";
-      drawPhotos();
-    });
+    input.addEventListener("change", () => { const files = [...input.files]; input.value = ""; addPhotos(files); });
     return input;
   };
   const cameraInput = pick(true), libraryInput = pick(false);
@@ -202,10 +317,14 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
   if (draft && draft.dishPhoto) pending.push({ file: draft.dishPhoto, url: URL.createObjectURL(draft.dishPhoto) });
   drawPhotos();
 
+  const dropTarget = h("div", { class: "editor-drop", hidden: true, "aria-hidden": "true" }, icon("image", 40), h("strong", { text: "Déposez vos photos ici" }));
+  let dragDepth = 0;  // dragenter / dragleave also fire for the children
+  const showDrop = (on) => { dropTarget.hidden = !on; };
+
   // ---- collect / save
   function collect() {
     const ingredients = [];
-    for (const r of rows) {
+    for (const { data: r } of ingredientList.entries()) {
       const name = r.name.value.trim();
       const qty = joinAmountUnit(r.amount.value, r.unit.value);
       if (!name && !qty) continue;
@@ -217,12 +336,12 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
       nom: nom.value.trim(),
       temps: parseMinutes(prep.value),
       temps_cuisson: parseMinutes(cook.value),
-      pour: toInt(pour.value, 4, 1),
+      pour: servings,
       pour_unite: unite.value.trim().replace(/\s+/g, " "),
       type_plat: dish.value,
       type_cuisson: cooking.value,
       ingredients,
-      etapes: steps.value.split("\n").map(stripStepNumber).filter(Boolean),
+      etapes: stepList.entries().flatMap((e) => e.data.value.split("\n")).map(stripStepNumber).filter(Boolean),
       notes: notes.value,
       source: source.value.trim().replace(/\s+/g, " "),
       tags: normalizeTags([...tags, ...tagInput.value.split(",")]),
@@ -239,7 +358,7 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
     event.preventDefault();
     error.textContent = "";
     const recipe = collect();
-    if (!recipe.nom) { error.textContent = "Donnez un nom à la recette."; nom.focus(); return; }
+    if (!recipe.nom) { setFieldError(nomField, "Donnez un nom à la recette."); nom.focus(); return; }
     await busy(saveBtn, async () => {
       try {
         let result;
@@ -318,48 +437,59 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
     h("div", { class: "import-notice-text" },
       h("p", { class: "import-notice-title", text: "Recette lue automatiquement : vérifiez les quantités et les étapes avant d'enregistrer." }),
       draft.warnings.length ? h("ul", {}, draft.warnings.map((w) => h("li", { text: w }))) : null,
-      draft.dishPhoto ? h("p", { text: "La photo du plat a été ajoutée en bas, dans « Photos »." }) : null)) : null;
+      draft.dishPhoto ? h("p", { text: "La photo du plat a été ajoutée dans « Photos »." }) : null)) : null;
 
+  const section = (title, ...children) => h("section", { class: "card pad stack" }, h("h2", { text: title }), children);
   const form = h("form", { class: "editor stack", novalidate: true, onSubmit: save },
-    h("header", { class: "editor-head" },
-      h("h1", { class: "serif", text: id ? "Modifier la recette" : draft ? "Recette importée" : "Nouvelle recette" }),
-      h("p", { class: "muted", text: "Seul le nom est obligatoire. Le reste peut être complété plus tard." })),
+    h("h1", { text: id ? "Modifier la recette" : draft ? "Recette importée" : "Nouvelle recette" }),
     notice,
-    h("section", { class: "card pad stack" },
-      field("Nom de la recette *", nom, { id: "e-nom" }),
-      h("div", { class: "grid-2" }, field("Type de plat", dish), field("Mode de cuisson", cooking)),
-      h("div", { class: "grid-3" },
-        field("Préparation (minutes)", prep, { hint: "Ex. 20, ou 1h30" }),
-        field("Cuisson (minutes)", cook),
-        h("div", { class: "field" }, h("label", { for: "e-pour", text: "Pour" }),
-          h("div", { class: "pour-row" }, Object.assign(pour, { id: "e-pour" }), unite),
-          h("p", { class: "hint", text: "Laissez « personnes », ou écrivez crêpes, parts, verres…" }))),
-      h("label", { class: "check" }, fav, h("span", { text: "Recette favorite" }))),
-    h("section", { class: "card pad stack" },
-      h("h2", { class: "serif", text: "Étiquettes" }),
-      h("p", { class: "hint", text: "Pour retrouver la recette : Noël, rapide, sans gluten… Tapez un mot puis Entrée (ou une virgule)." }),
-      tagInput, tagChips, tagSuggest),
-    h("section", { class: "card pad stack" },
-      h("h2", { class: "serif", text: "Ingrédients" }),
-      h("p", { class: "hint", text: "Un ingrédient par ligne : son nom, la quantité (ex. 500 ou 1/2) et l'unité." }),
-      datalist, rowsBox, h("div", {}, addBtn)),
-    h("section", { class: "card pad stack" },
-      h("h2", { class: "serif", text: "Préparation" }),
-      field("Les étapes", steps, { hint: "Une étape par ligne, sans numéro." })),
-    h("section", { class: "card pad stack" },
-      h("h2", { class: "serif", text: "Le petit mot du chef" }),
-      field("Notes", notes),
-      field("Source (facultatif)", source, { hint: "D'où vient la recette ? Un livre, un site, une personne…" })),
-    h("section", { class: "card pad stack" },
-      h("h2", { class: "serif", text: "Photos" }),
+    section("Photos",
       photoGrid,
       h("div", { class: "row wrap" },
         h("button", { class: "btn btn-secondary", type: "button", onClick: () => cameraInput.click() }, icon("camera", 20), "Prendre une photo"),
         h("button", { class: "btn btn-secondary", type: "button", onClick: () => libraryInput.click() }, icon("image", 20), "Choisir une photo"),
-        cameraInput, libraryInput)),
-    h("div", { class: "save-bar" }, error,
-      h("div", { class: "save-bar-buttons" },
-        h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: leave, text: "Annuler" }), saveBtn)));
+        cameraInput, libraryInput),
+      h("p", { class: "hint editor-drop-hint", text: "Sur ordinateur, vous pouvez aussi glisser des photos n'importe où sur cette page." })),
+    section("Titre et catégorie",
+      nomField,
+      h("div", { class: "grid-2" }, field({ label: "Type de plat", input: dish }), field({ label: "Mode de cuisson", input: cooking })),
+      h("label", { class: "check" }, fav, h("span", { text: "Recette favorite" }))),
+    section("Temps et portions",
+      h("div", { class: "grid-2" },
+        field({ label: "Préparation (minutes)", input: prep, help: "Ex. 20, ou 1h30" }),
+        field({ label: "Cuisson (minutes)", input: cook })),
+      h("div", { class: "grid-2" },
+        h("div", { class: "field" }, h("span", { class: "field-label", text: "Pour" }), servingsStepper.el),
+        field({ label: "Unité", input: unite, help: "Laissez « personnes », ou écrivez crêpes, parts, verres…" }))),
+    section("Ingrédients",
+      h("p", { class: "hint", text: "Un ingrédient par ligne : son nom, la quantité (ex. 500 ou 1/2) et l'unité." }),
+      units, names, ingredientList.el, h("div", {}, addIngredientBtn)),
+    section("Préparation",
+      h("p", { class: "hint", text: "Une étape par ligne, sans numéro." }),
+      stepList.el, h("div", {}, addStepBtn)),
+    section("Le petit mot du chef",
+      field({ label: "Notes", input: notes }),
+      field({ label: "Source (facultatif)", input: source, help: "D'où vient la recette ? Un livre, un site, une personne…" })),
+    section("Étiquettes",
+      field({ label: "Ajouter une étiquette", input: tagInput,
+        help: "Pour retrouver la recette : Noël, rapide, sans gluten… Tapez un mot puis Entrée (ou une virgule)." }),
+      tagChips, tagSuggest),
+    h("div", { class: "editor-save" }, error,
+      h("div", { class: "editor-save-buttons" },
+        h("button", { class: "btn btn-secondary btn-big", type: "button", onClick: leave, text: "Annuler" }), saveBtn)),
+    announcer, dropTarget);
+
+  form.addEventListener("dragenter", (e) => { if (hasFiles(e)) { e.preventDefault(); dragDepth++; showDrop(true); } });
+  form.addEventListener("dragover", (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+  form.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) showDrop(false); });
+  form.addEventListener("drop", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    showDrop(false);
+    addPhotos([...e.dataTransfer.files]);
+  });
+
   clear(main).append(h("div", { class: "container narrow" }, form));
   if (notice) notice.focus(); else nom.focus();  // on a phone the keyboard would hide the notice
   return { update() {}, dirty, confirmLeave, discard() { left = true; }, submit: () => form.requestSubmit() };

@@ -8,6 +8,7 @@ import { allRecipes, creditLine, displayName, photos, state } from "./state.js";
 import { formatMinutes } from "./search.js";
 import { servingsText } from "./quantities.js";
 import { hit } from "./usage.js";
+import { field } from "./ui.js";
 import { MINE, bookOptions } from "./books.js";
 import { bookChapters, canPrintBook, defaultTitle, pdfTitle, printedOn, recipeCount } from "./printbook.js";
 
@@ -16,11 +17,11 @@ const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 /** The page shown to someone whose plan does not include the book. */
 function locked(main) {
   hit("book_locked");
-  clear(main).append(h("div", { class: "container narrow" },
-    h("a", { class: "btn btn-ghost", href: "#/" }, icon("back", 20), h("span", { text: "Toutes les recettes" })),
-    h("section", { class: "card pad stack book-locked" },
+  clear(main).append(h("div", { class: "container narrow stack-lg" },
+    h("a", { class: "btn btn-ghost screen-back", href: "#/compte" }, icon("back", 20), h("span", { text: "Compte" })),
+    h("section", { class: "card book-card stack book-locked" },
       h("p", { class: "book-plus-badge", text: "Offre Plus" }),
-      h("h1", { class: "serif", text: "Votre livre de recettes, prêt à imprimer" }),
+      h("h1", { text: "Votre livre de recettes, prêt à imprimer" }),
       h("p", { text: "Avec l'offre Plus, Mamarmiton met toutes vos recettes en page dans un vrai livre : "
         + "une couverture, un sommaire, puis une recette par page, rangées par entrées, plats et desserts. "
         + "Vous l'imprimez chez vous ou vous l'enregistrez en PDF pour le faire relier." }),
@@ -77,7 +78,7 @@ function recipePage({ n, recipe }, chapter, withPhotos, photoJobs) {
 function coverPage(title, dedication, count) {
   return h("section", { class: "book-sheet book-cover" },
     h("img", { class: "book-cover-logo", src: "/app/icon.svg", alt: "", width: 72, height: 72 }),
-    h("h1", { class: "book-cover-title", text: title }),
+    h("h2", { class: "book-cover-title", text: title }),
     dedication ? h("p", { class: "book-cover-dedication", text: dedication }) : null,
     h("p", { class: "book-cover-meta", text: `${plural(count, "recette")} · ${printedOn()}` }));
 }
@@ -122,23 +123,18 @@ export function renderBook(main) {
   printBtn.addEventListener("click", () => { hit("book_export"); window.print(); });
   const sheets = h("div", { class: "book", "aria-label": "Aperçu du livre" });
 
-  const field = (label, input) => {
-    const id = `book-${Math.random().toString(36).slice(2, 8)}`;
-    input.id = id;
-    return h("div", { class: "field" }, h("label", { for: id, text: label }), input);
-  };
-  const toolbar = h("section", { class: "card pad stack book-toolbar" },
+  const toolbar = h("section", { class: "card book-card stack book-toolbar" },
     h("div", { class: "row between wrap" },
-      h("a", { class: "btn btn-ghost", href: "#/" }, icon("back", 20), h("span", { text: "Toutes les recettes" })),
+      h("a", { class: "btn btn-ghost screen-back", href: "#/compte" }, icon("back", 20), h("span", { text: "Compte" })),
       h("p", { class: "book-plus-badge", text: "Offre Plus" })),
-    h("h1", { class: "serif", text: "Mon livre de recettes" }),
+    h("h1", { text: "Mon livre de recettes" }),
     h("p", { class: "muted", text: "Toutes vos recettes mises en page comme un livre : une couverture, un sommaire, "
       + "puis une recette par page. Choisissez ce qu'il contient, regardez l'aperçu, puis imprimez-le." }),
     h("div", { class: "book-fields" },
-      field("Titre sur la couverture", titleInput),
-      options.length > 1 ? field("Recettes à mettre dans le livre", bookSelect) : null,
-      field("Un petit mot sur la couverture (facultatif)", dedication)),
-    h("label", { class: "row check", for: "book-photos" }, photosBox, h("span", { text: "Mettre la première photo de chaque recette" })),
+      field({ label: "Titre sur la couverture", input: titleInput }),
+      options.length > 1 ? field({ label: "Recettes à mettre dans le livre", input: bookSelect }) : null,
+      field({ label: "Un petit mot sur la couverture (facultatif)", input: dedication })),
+    h("label", { class: "check", for: "book-photos" }, photosBox, h("span", { text: "Mettre la première photo de chaque recette" })),
     h("div", { class: "row wrap book-print-row" }, printBtn, status),
     h("p", { class: "hint", text: "Pour un PDF, choisissez « Enregistrer en PDF » comme imprimante. "
       + "Décochez « En-têtes et pieds de page » pour ne pas imprimer l'adresse du site." }));
@@ -165,7 +161,7 @@ export function renderBook(main) {
     if (!count) {
       printBtn.disabled = true;
       status.textContent = "";
-      clear(sheets).append(h("p", { class: "card pad muted", text: "Il n'y a pas encore de recette dans ce carnet." }));
+      clear(sheets).append(h("p", { class: "card book-card muted", text: "Il n'y a pas encore de recette dans ce carnet." }));
       return;
     }
     const photoJobs = [];
