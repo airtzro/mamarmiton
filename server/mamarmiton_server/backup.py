@@ -114,6 +114,7 @@ def create_snapshot(settings: Settings, dest_dir: Path, when: datetime | None = 
     if not settings.db_path.is_file():
         raise BackupError(f"base introuvable : {settings.db_path}")
     dest_dir.mkdir(parents=True, exist_ok=True)
+    dest_dir.chmod(0o700)  # snapshots hold password and session hashes: for the server's account only
     when = (when or datetime.now(timezone.utc)).astimezone(timezone.utc)
     archive = dest_dir / f"mamarmiton-{when:%Y%m%d-%H%M%S}.tar.gz"
     with tempfile.TemporaryDirectory(prefix="mm-backup-", dir=dest_dir) as tmp:
@@ -133,6 +134,7 @@ def create_snapshot(settings: Settings, dest_dir: Path, when: datetime | None = 
         problems = check_snapshot(part, deep=False).problems
         if problems:
             raise BackupError("archive écrite mais invalide : " + "; ".join(problems))
+        part.chmod(0o600)
         part.replace(archive)  # atomic: a half-written file never carries the final name
     return archive, manifest, missing
 
@@ -302,13 +304,15 @@ def _drill_app(root: Path, rep: Report, tmp: Path) -> None:
 
     data = tmp / "drill-data"
     shutil.copytree(root, data, ignore=shutil.ignore_patterns(MANIFEST))
-    client = _AsgiClient(create_app(Settings(data_dir=data)))
-    health = client.get("/health")
-    if health.status_code != 200:
-        rep.problems.append(f"/health : {health.status_code}")
-        return
-    conn = db.connect(data / DB_NAME)
+    app = create_app(Settings(data_dir=data))
+    client = _AsgiClient(app)
+    conn = None
     try:
+        health = client.get("/health")
+        if health.status_code != 200:
+            rep.problems.append(f"/health : {health.status_code}")
+            return
+        conn = db.connect(data / DB_NAME)
         owners = conn.execute("SELECT DISTINCT owner_id FROM recipes WHERE deleted = 0 ORDER BY owner_id").fetchall()
         tested = 0
         for owner in owners:
@@ -333,7 +337,9 @@ def _drill_app(root: Path, rep: Report, tmp: Path) -> None:
             if tested >= 3:
                 break
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
+        app.state.db_pool.close()  # the live process would otherwise keep these files open after cleanup
     rep.info.append(f"{tested} recettes lues via l'API")
 
 

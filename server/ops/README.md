@@ -46,7 +46,7 @@ One-time setup, as the NAS user:
 Off-site: any rclone remote works (a cheap object store, a friend's SFTP, a cloud drive). Backups hold
 password hashes and every recipe, so prefer an `rclone crypt` remote.
 
-Docker needs `export DOCKER_CONFIG=/tmp/mm-docker` on this NAS (no home directory); the script sets it, and so
+Docker needs `export DOCKER_CONFIG=/opt/mamarmiton/.docker-$(id -u)` on this NAS (no home directory); the script sets it, and so
 must you for manual commands.
 
 ## The restore drill (every quarter)
@@ -54,7 +54,7 @@ must you for manual commands.
 A backup nobody has restored is a hope, not a backup. Every three months, and after any server upgrade:
 
 ```sh
-export DOCKER_CONFIG=/tmp/mm-docker
+export DOCKER_CONFIG=/opt/mamarmiton/.docker-$(id -u)  # private, not a shared /tmp path
 cd /opt/mamarmiton/app/server
 # copy a snapshot from the USB disk (the copy you would really use) into the container's view of /data
 cp /srv/dev-disk-by-uuid-XXXX/mamarmiton-backups/mamarmiton-LATEST.tar.gz /opt/mamarmiton/data/backups/

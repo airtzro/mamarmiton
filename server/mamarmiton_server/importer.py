@@ -89,6 +89,12 @@ W_NO_AI_CREDIT = "Lecture simple : vos imports IA du mois sont épuisés. Vérif
 W_NO_OCR_PARTIAL = "Ce PDF semble scanné et la lecture des scans n'est pas activée : seul son texte a été repris."
 
 
+# what a hostile or broken file or page raises from deep inside a parser (huge numbers, [[[[… nesting):
+# the person gets "unreadable" (422), not "server problem" (500)
+UNREADABLE = (ValueError, OverflowError, RecursionError)
+UNREADABLE_MSG = "Ce contenu n'a pas pu être lu : le fichier ou la page semble abîmé."
+
+
 class ImportProblem(Exception):
     """An answer for the client: HTTP status and a French sentence."""
 
@@ -548,6 +554,9 @@ class Importer:
             log.info("import user=%s files=%d sizes=%s refused %d after %.1fs", user_id, len(uploads),
                      [len(u.data) for u in uploads], problem.status, self.clock() - started)
             raise
+        except UNREADABLE as exc:  # hostile or broken input, not a server fault
+            log.warning("import user=%s unreadable input after %.1fs", user_id, self.clock() - started, exc_info=True)
+            raise ImportProblem(422, UNREADABLE_MSG) from exc
         except Exception as exc:
             log.exception("import user=%s failed after %.1fs", user_id, self.clock() - started)
             raise ImportProblem(500, "La lecture a échoué à cause d'un problème sur le serveur.") from exc
@@ -578,6 +587,9 @@ class Importer:
                 self.limits.give_back(user_id)  # nothing was contacted
             log.info("import user=%s url refused after %.1fs: %s", user_id, self.clock() - started, exc)
             raise ImportProblem(422, str(exc)) from None
+        except UNREADABLE as exc:
+            log.warning("import user=%s url unreadable after %.1fs", user_id, self.clock() - started, exc_info=True)
+            raise ImportProblem(422, UNREADABLE_MSG) from exc
         except Exception as exc:
             log.exception("import user=%s url failed after %.1fs", user_id, self.clock() - started)
             raise ImportProblem(500, "La lecture a échoué à cause d'un problème sur le serveur.") from exc

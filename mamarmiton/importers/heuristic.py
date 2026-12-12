@@ -54,7 +54,8 @@ def extract_title(lines: list[str]) -> str:
 
 def extract_times(text: str) -> tuple[int, int]:
     folded = fold(text)
-    duration = r"(\d+\s*h\s*\d*\s*(?:min|mn)?|\d+\s*(?:min(?:utes?)?|mn|h(?:eures?)?))"
+    # at most 4 digits per number: thousands of them would not even convert
+    duration = r"(?<!\d)(\d{1,4}\s*h\s*\d{0,4}\s*(?:min|mn)?|\d{1,4}\s*(?:min(?:utes?)?|mn|h(?:eures?)?))"
     prep = 0
     cook = 0
     if m := re.search(r"(?:preparation|prep)\s*:?\s*" + duration, folded):
@@ -63,7 +64,8 @@ def extract_times(text: str) -> tuple[int, int]:
         prep += parse_minutes(m.group(1))
     if m := re.search(r"cuisson\s*:?\s*" + duration, folded):
         cook = parse_minutes(m.group(1))
-    elif m := re.search(r"(?:cuire|enfourne\w*|four)[^.\n]*?(?:pendant|durant|environ)?\s*" + duration, folded):
+    # the gap is bounded: unbounded, "four four four…" made this search take minutes
+    elif m := re.search(r"(?:cuire|enfourne\w*|four)[^.\n]{0,80}?(?:pendant|durant|environ)?\s*" + duration, folded):
         cook = parse_minutes(m.group(1))
     return prep, cook
 
@@ -71,9 +73,10 @@ def extract_times(text: str) -> tuple[int, int]:
 def find_servings(text: str) -> int | None:
     """Servings stated in the text, or None."""
     folded = fold(text)
-    if m := re.search(r"(\d+)\s*(?:personnes?|pers\b|parts?\b|portions?|convives)", folded):
+    # at most 4 digits: a run of thousands would not even convert to a number
+    if m := re.search(r"(?<!\d)(\d{1,4})\s*(?:personnes?|pers\b|parts?\b|portions?|convives)", folded):
         return max(1, int(m.group(1)))
-    if m := re.search(r"pour\s+(\d+)\b", folded):
+    if m := re.search(r"pour\s+(\d{1,4})\b", folded):
         return max(1, int(m.group(1)))
     return None
 

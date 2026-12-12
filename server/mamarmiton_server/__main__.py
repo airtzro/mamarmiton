@@ -210,6 +210,7 @@ def _run(args) -> int:
                 conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                              (security.hash_password(password), row["id"]))
                 conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+                conn.execute("DELETE FROM password_resets WHERE user_id = ?", (row["id"],))
             print("Mot de passe changé ; tous les appareils de ce compte sont déconnectés.")
         elif args.command == "backup":
             dest = Path(args.destination)

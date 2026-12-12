@@ -34,6 +34,14 @@ export const token = {
 let memory = "";  // fallback when localStorage is unavailable
 const currentToken = () => token.get() || memory;
 
+/** Another tab signed in, out, or as someone else: this tab's state belongs to the old session, and
+ * its queued offline edits must never go out under another person's token. Start again from scratch. */
+export function reloadWhenTokenChanges(win = window) {
+  win.addEventListener("storage", (event) => {
+    if (event.key === TOKEN_KEY || event.key === null) win.location.reload();
+  });
+}
+
 let onUnauthorized = () => {};
 let onNetwork = () => {};
 export function setHandlers(handlers) {
@@ -55,10 +63,11 @@ function friendlyMessage(status, detail, retryAfter) {
   return "Une erreur est survenue.";
 }
 
-export async function request(method, path, { json, form, auth = true, signal } = {}) {
+export async function request(method, path, { json, form, auth = true, signal, bearer } = {}) {
   const headers = { "X-Mamarmiton-Client": CLIENT_HEADER };
   const init = { method, headers, signal, cache: "no-store" };
-  if (auth && currentToken()) headers.Authorization = `Bearer ${currentToken()}`;
+  const sent = bearer || (auth ? currentToken() : "");
+  if (sent) headers.Authorization = `Bearer ${sent}`;
   if (json !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(json);
@@ -94,7 +103,8 @@ export const api = {
   register: (body) => json(request("POST", "/auth/register", { json: body, auth: false })),
   resetCheck: (token) => json(request("POST", "/auth/reset/check", { json: { token }, auth: false })),
   resetPassword: (token, password, device) => json(request("POST", "/auth/reset", { json: { token, password, device }, auth: false })),
-  logout: () => request("POST", "/auth/logout"),
+  /** ``bearer``: end that session instead of the stored one (a refused admin sign-in). */
+  logout: (bearer) => request("POST", "/auth/logout", bearer ? { bearer } : {}),
   me: () => json(request("GET", "/me")),
   myStats: () => json(request("GET", "/me/stats")),
   changePassword: (old_password, new_password) => request("POST", "/me/password", { json: { old_password, new_password } }),

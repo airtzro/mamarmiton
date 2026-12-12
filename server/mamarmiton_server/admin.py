@@ -15,6 +15,7 @@ import platform
 import secrets
 import shutil
 import sqlite3
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -25,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from mamarmiton_server import __version__, accounts, adminstats, db, metrics as load, security, shopping, tiers, usage
 from mamarmiton_server.config import Settings
+from mamarmiton_server.updater import read_json as _read_json  # one reader for the JSON status files
 
 PREFIX = "/admin/api"
 BACKUPS = "backups"                 # folder inside the data dir, written by ops/backup-cron.sh
@@ -96,14 +98,6 @@ def _file_size(path: Path) -> int:
         return path.stat().st_size
     except OSError:
         return 0
-
-
-def _read_json(path: Path) -> dict | None:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
 
 
 def new_temporary_password() -> str:
@@ -305,31 +299,30 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
     @app.patch(f"{PREFIX}/users/{{username}}")
     def change_user(username: str, body: AccountChange, request: Request, admin: Admin, conn: Conn) -> dict:
         target = account(conn, username)
-        if body.display_name is not None:
-            name = security.clean_display_name(body.display_name)
-            if not name:
-                raise _error(422, "Le prénom ne peut pas être vide.")
-            others = conn.execute("SELECT username, display_name FROM users WHERE id != ?", (target["id"],))
-            # saving the name they already have is fine, even if two accounts shared it before this rule
-            if name != target["display_name"] and security.display_name_taken(name, others):
-                raise _error(409, "Ce prénom est déjà pris par un autre compte.")
-            conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, target["id"]))
-        if body.is_admin is not None and body.is_admin != bool(target["is_admin"]):
+        changes_role = body.is_admin is not None and body.is_admin != bool(target["is_admin"])
+        if changes_role:  # before anything is written: a refused request changes nothing
             confirm_password(request, admin, body.admin_password)
-            with db.transaction(conn):
+        with db.transaction(conn):  # all of it, or (on any refusal) none of it
+            if body.display_name is not None:
+                name = security.clean_display_name(body.display_name)
+                if not name:
+                    raise _error(422, "Le prénom ne peut pas être vide.")
+                others = conn.execute("SELECT username, display_name FROM users WHERE id != ?", (target["id"],))
+                # saving the name they already have is fine, even if two accounts shared it before this rule
+                if name != target["display_name"] and security.display_name_taken(name, others):
+                    raise _error(409, "Ce prénom est déjà pris par un autre compte.")
+                conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, target["id"]))
+            if changes_role:
                 if not body.is_admin and admin_count(conn) <= 1:
                     raise _error(409, "Il faut garder au moins un administrateur.")
                 conn.execute("UPDATE users SET is_admin = ? WHERE id = ?", (1 if body.is_admin else 0, target["id"]))
-        if body.tier is not None:
-            conn.execute("UPDATE users SET tier = ? WHERE id = ?", (body.tier, target["id"]))
-        if body.ai_extra is not None:
-            conn.execute("UPDATE users SET ai_extra = ? WHERE id = ?", (body.ai_extra, target["id"]))
-        if body.recipes_extra is not None:
-            conn.execute("UPDATE users SET recipes_extra = ? WHERE id = ?", (body.recipes_extra, target["id"]))
-        if body.storage_extra_mb is not None:
-            conn.execute("UPDATE users SET storage_extra_mb = ? WHERE id = ?", (body.storage_extra_mb, target["id"]))
-        if body.reset_ai_month:
-            conn.execute("DELETE FROM ai_usage WHERE user_id = ? AND month = ?", (target["id"], tiers.month()))
+            # the column names come from this fixed list, never from the request
+            for column in ("tier", "ai_extra", "recipes_extra", "storage_extra_mb"):
+                value = getattr(body, column)
+                if value is not None:
+                    conn.execute(f"UPDATE users SET {column} = ? WHERE id = ?", (value, target["id"]))
+            if body.reset_ai_month:
+                conn.execute("DELETE FROM ai_usage WHERE user_id = ? AND month = ?", (target["id"], tiers.month()))
         row = account(conn, username)
         return {"username": row["username"], "display_name": row["display_name"], "is_admin": bool(row["is_admin"]),
                 **tiers.summary(conn, row["id"]), **tiers.space(conn, row["id"], settings.max_storage_mb)}
@@ -374,6 +367,7 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
             conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                          (security.hash_password(password), target["id"]))
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (target["id"],))
+            conn.execute("DELETE FROM password_resets WHERE user_id = ?", (target["id"],))  # older links die too
         limiter.clear_user(target["username"])
         return {"username": target["username"], "password": password}
 
@@ -406,7 +400,10 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
             raise _error(422, "Le nom d'utilisateur tapé ne correspond pas.")
         if target["id"] == admin["id"]:
             raise _error(409, "Vous ne pouvez pas supprimer votre propre compte.")
-        removed = accounts.delete_account(conn, settings, target["id"])
+        try:
+            removed = accounts.delete_account(conn, settings, target["id"])
+        except accounts.LastAdmin:
+            raise _error(409, "Il faut garder au moins un administrateur.") from None
         limiter.clear_user(target["username"])
         return {"username": target["username"], **removed}
 
@@ -593,6 +590,8 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
             raise _error(409, "Cette version n'est plus la dernière : vérifiez à nouveau.")
         return ask_watcher("install", target=body.target, by=admin["username"])
 
+    drill_lock = threading.Lock()
+
     @app.post(f"{PREFIX}/backups/drill")
     def restore_drill(admin: Admin, name: Annotated[str | None, Query(max_length=80)] = None) -> dict:
         """The restore drill on a snapshot (the newest by default): restore it to a temporary folder and
@@ -606,7 +605,13 @@ def register(app: FastAPI, settings: Settings, limiter: security.LoginLimiter,
         chosen = name or status["snapshots"][0]["name"]
         if snap.snapshot_time(chosen) is None or not (folder / chosen).is_file():
             raise _error(404, "Sauvegarde introuvable.")
-        rep = snap.check_snapshot(folder / chosen)
+        # a drill unpacks a whole snapshot: two at once (a double click) would double the memory and disk it takes
+        if not drill_lock.acquire(blocking=False):
+            raise _error(409, "Un test de restauration est déjà en cours.")
+        try:
+            rep = snap.check_snapshot(folder / chosen)
+        finally:
+            drill_lock.release()
         result = {"finished_at": db.now(), "snapshot": chosen, "ok": rep.ok, "problems": rep.problems,
                   "warnings": rep.warnings, "info": rep.info}
         try:

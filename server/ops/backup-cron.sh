@@ -30,8 +30,9 @@ HEALTHCHECK_URL="${HEALTHCHECK_URL:-}"                # e.g. https://hc-ping.com
 LOG_FILE="${LOG_FILE:-/opt/mamarmiton/backup.log}"
 
 # the user account has no home directory, so Docker needs a writable config dir
-export DOCKER_CONFIG="${DOCKER_CONFIG:-/tmp/mm-docker}"
-mkdir -p "$DOCKER_CONFIG"
+# a private folder: a shared, predictable /tmp path could be prepared by another account with its own config.json
+export DOCKER_CONFIG="${DOCKER_CONFIG:-/opt/mamarmiton/.docker-$(id -u)}"  # one per account (cron may be root)
+mkdir -p -m 700 "$DOCKER_CONFIG"
 
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG_FILE"; }
 

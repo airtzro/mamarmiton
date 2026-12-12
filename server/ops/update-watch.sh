@@ -17,8 +17,9 @@ export DATA_DIR="${DATA_DIR:-/opt/mamarmiton/data}"
 export COMPOSE_PROJECT="${COMPOSE_PROJECT:-server}"
 export UPDATE_LOG="${UPDATE_LOG:-/opt/mamarmiton/update.log}"
 # the user account has no home directory, so Docker needs a writable config dir
-export DOCKER_CONFIG="${DOCKER_CONFIG:-/tmp/mm-docker}"
-mkdir -p "$DOCKER_CONFIG"
+# a private folder: a shared, predictable /tmp path could be prepared by another account with its own config.json
+export DOCKER_CONFIG="${DOCKER_CONFIG:-/opt/mamarmiton/.docker-$(id -u)}"  # one per account (cron may be root)
+mkdir -p -m 700 "$DOCKER_CONFIG"
 
 # keep the log small
 if [ -f "$UPDATE_LOG" ] && [ "$(stat -c %s "$UPDATE_LOG")" -gt 1048576 ]; then

@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Iterator, Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
@@ -758,23 +758,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"server": __version__, "min_desktop": settings.min_desktop_version or None, "web": build}
 
     # --------------------------------------------------------------- auth
+    MAX_SESSIONS = 30  # devices one account stays signed in on; the least recently used go first
+
+    def throttle(ip: str, key: str, message: str = "Trop d'essais. Réessayez plus tard.") -> None:
+        """429 while this (address, key) is locked out after too many wrong tries."""
+        wait = limiter.retry_after(ip, key)
+        if wait:
+            raise HTTPException(429, message, headers={"Retry-After": str(wait)})
+
     def _open_session(conn: sqlite3.Connection, user_id: int, device: str) -> str:
         token = security.new_token()
         now = db.now()
         cutoff = (datetime.now(timezone.utc) - timedelta(days=settings.token_idle_days)).isoformat(timespec="microseconds")
         conn.execute("DELETE FROM sessions WHERE last_used < ?", (cutoff,))  # tokens nobody will use again
         purge(conn)
+        # every login adds a row: keep one account from piling up thousands of them
+        conn.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN (SELECT token_hash FROM sessions "
+                     "WHERE user_id = ? ORDER BY last_used DESC LIMIT ?)", (user_id, user_id, MAX_SESSIONS - 1))
         conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?)",
                      (security.sha256(token), user_id, device.strip()[:100], now, now))
         return token
+
+    def signed_in(token: str, user: sqlite3.Row) -> dict:
+        """The answer to a login, sign-up or password reset."""
+        return {"token": token, "user": {"username": user["username"], "display_name": user["display_name"],
+                                         "is_admin": bool(user["is_admin"]), **terms_of(user["terms_version"])}}
 
     @app.post("/auth/register", status_code=201)
     def register(body: Registration, request: Request, conn: Conn) -> dict:
         ip = client_ip(request)
         # invite guessing has its own key, and counts toward the per-IP login limit too
-        wait = limiter.retry_after(ip, INVITE_KEY)
-        if wait:
-            raise HTTPException(429, "Trop d'essais. Réessayez plus tard.", headers={"Retry-After": str(wait)})
+        throttle(ip, INVITE_KEY)
         username = security.normalize_username(body.username)
         if not security.valid_username(username):
             raise _error(422, "Nom d'utilisateur : 2 à 32 lettres minuscules, chiffres, point, tiret ou souligné.")
@@ -785,12 +799,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise _error(422, TERMS_REQUIRED_MSG)
         display_name = security.clean_display_name(body.display_name) or username
         code_hash = security.sha256(security.normalize_invite(body.invite))
+        valid_invite = "SELECT * FROM invites WHERE code_hash = ? AND used_by IS NULL AND expires_at > ?"
+        # a wrong code is refused before the (deliberately slow) password hash: guessing costs us nothing
+        if conn.execute(valid_invite, (code_hash, db.now())).fetchone() is None:
+            limiter.failed(ip, INVITE_KEY)
+            raise _error(403, "Code d'invitation invalide ou expiré.")
         password_hash = security.hash_password(body.password)
         with db.transaction(conn):
-            invite = conn.execute("SELECT * FROM invites WHERE code_hash = ? AND used_by IS NULL AND expires_at > ?",
-                                  (code_hash, db.now())).fetchone()
-            if invite is None:
-                limiter.failed(ip, INVITE_KEY)
+            invite = conn.execute(valid_invite, (code_hash, db.now())).fetchone()
+            if invite is None:  # used by someone else in the meantime
                 raise _error(403, "Code d'invitation invalide ou expiré.")
             if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
                 raise _error(409, "Ce nom d'utilisateur est déjà pris.")
@@ -804,17 +821,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                  legal.TERMS_VERSION, db.now())).lastrowid
             conn.execute("UPDATE invites SET used_by = ? WHERE code_hash = ?", (user_id, code_hash))
             token = _open_session(conn, user_id, body.device)
-        return {"token": token, "user": {"username": username, "display_name": display_name,
-                                         "is_admin": False, **terms_of(legal.TERMS_VERSION)}}
+            return signed_in(token, conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
 
     @app.post("/auth/login")
     def login(body: Credentials, request: Request, conn: Conn) -> dict:
         ip = client_ip(request)
         username = security.normalize_username(body.username)
-        wait = limiter.retry_after(ip, username)
-        if wait:
-            raise HTTPException(429, "Trop d'essais. Réessayez dans quelques minutes.",
-                                headers={"Retry-After": str(wait)})
+        throttle(ip, username, "Trop d'essais. Réessayez dans quelques minutes.")
         user = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
         if not security.verify_password(user["password_hash"] if user else None, body.password):
             limiter.failed(ip, username)
@@ -823,9 +836,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if security.needs_rehash(user["password_hash"]):
             conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                          (security.hash_password(body.password), user["id"]))
-        token = _open_session(conn, user["id"], body.device)
-        return {"token": token, "user": {"username": user["username"], "display_name": user["display_name"],
-                                         "is_admin": bool(user["is_admin"]), **terms_of(user["terms_version"])}}
+        return signed_in(_open_session(conn, user["id"], body.device), user)
 
     # ------------------------------------------------ password reset links (made in /admin)
     RESET_GONE = ("Ce lien n'est plus valable : il a déjà servi, a expiré ou a été remplacé. "
@@ -833,9 +844,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def reset_row(conn: sqlite3.Connection, token: str, ip: str) -> sqlite3.Row:
         """The account a reset link is for. Unknown links count as guesses (POST: the token stays out of logs)."""
-        wait = limiter.retry_after(ip, RESET_KEY)
-        if wait:
-            raise HTTPException(429, "Trop d'essais. Réessayez plus tard.", headers={"Retry-After": str(wait)})
+        throttle(ip, RESET_KEY)
         row = conn.execute("SELECT u.*, r.expires_at AS reset_expires FROM password_resets r "
                            "JOIN users u ON u.id = r.user_id WHERE r.token_hash = ?",
                            (security.sha256(token),)).fetchone()
@@ -868,8 +877,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn.execute("DELETE FROM password_resets WHERE user_id = ?", (user["id"],))
             token = _open_session(conn, user["id"], body.device)
         limiter.clear_user(user["username"])  # a lock-out from forgotten-password guesses ends here
-        return {"token": token, "user": {"username": user["username"], "display_name": user["display_name"],
-                                         "is_admin": bool(user["is_admin"]), **terms_of(user["terms_version"])}}
+        return signed_in(token, user)
 
     @app.post("/auth/logout", status_code=204)
     def logout(session: Session, conn: Conn) -> Response:
@@ -902,44 +910,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                      (legal.TERMS_VERSION, db.now(), user["id"]))
         return terms_of(legal.TERMS_VERSION)
 
+    def confirm_own_password(request: Request, user: sqlite3.Row, password: str, message: str) -> None:
+        """A stolen token must not allow guessing the account's password fast: limited like a login."""
+        ip, key = client_ip(request), "pw:" + user["username"]
+        throttle(ip, key)
+        if not security.verify_password(user["password_hash"], password):
+            limiter.failed(ip, key)
+            raise _error(403, message)
+
     @app.post("/me/delete")
     def delete_me(body: AccountDeletion, request: Request, user: Session, conn: Conn) -> dict:
         """"Supprimer mon compte": the account with its recipes, photos, shares and everything else.
         Asks for the password again (same limit as a password change). Cannot be undone."""
-        key = (client_ip(request), "pw:" + user["username"])
-        wait = limiter.retry_after(*key)
-        if wait:
-            raise HTTPException(429, "Trop d'essais. Réessayez plus tard.", headers={"Retry-After": str(wait)})
-        if not security.verify_password(user["password_hash"], body.password):
-            limiter.failed(*key)
-            raise _error(403, "Mot de passe incorrect.")
-        if accounts.is_last_admin(conn, user):
+        confirm_own_password(request, user, body.password, "Mot de passe incorrect.")
+        try:
+            removed = accounts.delete_account(conn, settings, user["id"])
+        except accounts.LastAdmin:
             raise _error(409, "Vous êtes la seule personne qui administre ce serveur : donnez d'abord ce rôle à "
-                              "quelqu'un d'autre depuis la page d'administration.")
-        removed = accounts.delete_account(conn, settings, user["id"])
+                              "quelqu'un d'autre depuis la page d'administration.") from None
         limiter.clear_user(user["username"])
         log.info("Compte supprimé par son titulaire (%d recettes, %d photos)", removed["recipes"], removed["photos"])
         return removed
 
     @app.post("/me/password", status_code=204)
     def change_password(body: PasswordChange, request: Request, user: Session, conn: Conn) -> Response:
-        # a stolen token must not allow guessing the current password offline-fast
-        key = (client_ip(request), "pw:" + user["username"])
-        wait = limiter.retry_after(*key)
-        if wait:
-            raise HTTPException(429, "Trop d'essais. Réessayez plus tard.", headers={"Retry-After": str(wait)})
-        if not security.verify_password(user["password_hash"], body.old_password):
-            limiter.failed(*key)
-            raise _error(403, "L'ancien mot de passe est incorrect.")
+        confirm_own_password(request, user, body.old_password, "L'ancien mot de passe est incorrect.")
         problem = security.password_problem(body.new_password, user["username"])
         if problem:
             raise _error(422, problem)
         with db.transaction(conn):
             conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                          (security.hash_password(body.new_password), user["id"]))
-            # sign out every other device
+            # sign out every other device; a reset link made earlier must not undo this change
             conn.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                          (user["id"], user["token_hash"]))
+            conn.execute("DELETE FROM password_resets WHERE user_id = ?", (user["id"],))
         return Response(status_code=204)
 
     @app.get("/users")
@@ -1007,7 +1012,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if row is None or (row["deleted"] and row["owner_id"] == uid):
                 if body.base_version is not None and row is None:
                     raise _error(404, "Recette introuvable (supprimée ?).")
-                if row is None and too_many_recipes(conn, uid):
+                if too_many_recipes(conn, uid):  # new, or a deleted one coming back: both take a place
                     raise _error(409, full_book_message(conn, uid))
                 version = (row["version"] + 1) if row else 1
                 if row is not None and body.variant_of is None:
@@ -1051,17 +1056,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             insert_recipe(conn, new_id, uid, clean_recipe(data, new_id), 1, credit_for_new(conn, user, recipe_id))
             pics = conn.execute("SELECT * FROM images WHERE recipe_id = ? ORDER BY position, created_at",
                                 (recipe_id,)).fetchall()
+            if pics and tiers.storage_used(conn, uid) + sum(p["size"] for p in pics) > \
+                    tiers.storage_limit(conn, uid, settings.max_storage_mb):
+                raise _error(413, "Espace de stockage plein : pas assez de place pour copier les photos de cette recette.")
             folder = settings.images_dir / new_id
-            for n, pic in enumerate(pics):
-                src = settings.images_dir / recipe_id / pic["filename"]
-                if not src.is_file():
-                    continue
-                image_id = secrets.token_hex(16)
-                filename = f"{image_id}{Path(pic['filename']).suffix}"
-                folder.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(src, folder / filename)
-                conn.execute("INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?)",
-                             (image_id, new_id, filename, pic["content_type"], pic["size"], n, db.now()))
+            try:
+                for n, pic in enumerate(pics):
+                    src = settings.images_dir / recipe_id / pic["filename"]
+                    if not src.is_file():
+                        continue
+                    image_id = secrets.token_hex(16)
+                    filename = f"{image_id}{Path(pic['filename']).suffix}"
+                    folder.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, folder / filename)
+                    conn.execute("INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                 (image_id, new_id, filename, pic["content_type"], pic["size"], n, db.now()))
+            except BaseException:
+                shutil.rmtree(folder, ignore_errors=True)  # the transaction rolls back: no orphan files
+                raise
             row = conn.execute("SELECT * FROM recipes WHERE id = ?", (new_id,)).fetchone()
             return recipe_out(conn, row, uid, "owner")
 
@@ -1147,12 +1159,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         folder.mkdir(parents=True, exist_ok=True)
         filename = f"{image_id}.{ext}"
         with db.transaction(conn):
-            load_recipe(conn, user["id"], recipe_id, need=("owner", "edit"))  # deleted / unshared meanwhile?
+            recipe, _ = load_recipe(conn, user["id"], recipe_id, need=("owner", "edit"))  # deleted / unshared meanwhile?
             count = conn.execute("SELECT COUNT(*) FROM images WHERE recipe_id = ?", (recipe_id,)).fetchone()[0]
             if count >= settings.max_images_per_recipe:
                 raise _error(409, f"Maximum {settings.max_images_per_recipe} photos par recette.")
-            quota = tiers.storage_limit(conn, user["id"], settings.max_storage_mb)
-            if tiers.storage_used(conn, user["id"]) + len(data) > quota:
+            # photos count against the book they land in: an editor fills the owner's space, not their own
+            quota = tiers.storage_limit(conn, recipe["owner_id"], settings.max_storage_mb)
+            if tiers.storage_used(conn, recipe["owner_id"]) + len(data) > quota:
                 raise _error(413, f"Espace de stockage plein ({quota // tiers.MB} Mo). Supprimez des photos.")
             tmp = folder / f".{filename}.tmp"
             tmp.write_bytes(data)

@@ -1,5 +1,5 @@
 import { install as watchErrors } from "./diagnostics.js";
-import { api, setHandlers, token } from "./api.js";
+import { api, reloadWhenTokenChanges, setHandlers, token } from "./api.js";
 import { flushUsage } from "./usage.js";
 import { h, icon, clear } from "./dom.js";
 import { hydrate, pendingCount, persist, resetState, state, sync } from "./state.js";
@@ -341,6 +341,7 @@ window.addEventListener("focus", refresh);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
 
 // -------------------------------------------------------------------- boot
+reloadWhenTokenChanges();
 (async function boot() {
   if (!token.get()) { showLogin(); return; }
   try {

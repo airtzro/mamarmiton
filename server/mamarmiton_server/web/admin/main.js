@@ -1,5 +1,5 @@
 // Admin dashboard: sign-in (admin accounts only), navigation, and one view per hash route.
-import { api, setHandlers, token } from "../api.js";
+import { api, reloadWhenTokenChanges, setHandlers, token } from "../api.js";
 import { h, icon, clear } from "../dom.js";
 import { busy, initTheme, isDark, toggleTheme } from "../ui.js";
 import { adminApi, field } from "./kit.js";
@@ -34,6 +34,7 @@ let renderToken = 0;
 
 initTheme();
 setHandlers({ unauthorized: () => { if (me) showLogin("Votre session a expiré. Reconnectez-vous."); } });
+reloadWhenTokenChanges();
 
 export function go(view) {
   const id = ALIASES[view] ?? view;
@@ -60,14 +61,14 @@ function showLogin(message = "", { keepToken = false } = {}) {
     busy(submit, async () => {
       try {
         const result = await api.login(username.value.trim(), password.value, "Tableau de bord admin");
-        token.set(result.token);
         if (!result.user.is_admin) {
-          await api.logout().catch(() => {});
-          token.clear();
+          // end that session without touching the stored token: a recipe tab may be signed in with it
+          await api.logout(result.token).catch(() => {});
           error.textContent = "Ce compte n'est pas administrateur.";
           password.value = "";
           return;
         }
+        token.set(result.token);
         start(result.user);
       } catch (e) {
         error.textContent = e.message;

@@ -53,10 +53,21 @@ def read_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def open_own(path: Path, mode: str):
+    """Open a file in the updates folder for writing ("w" or "a") without following a symlink.
+
+    That folder is writable from inside the container, while the watcher runs on the NAS itself:
+    a link planted there must not make the watcher write over a file of the NAS account."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | (os.O_APPEND if mode == "a" else os.O_TRUNC)
+    return os.fdopen(os.open(path, flags, 0o600), mode, encoding="utf-8")
+
+
 def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.unlink(missing_ok=True)  # whatever is there (a link included) goes; the file is made fresh
+    with open_own(tmp, "w") as f:
+        f.write(json.dumps(data, ensure_ascii=False, indent=1))
     tmp.replace(path)
 
 
@@ -88,7 +99,7 @@ class Watcher:
     def log(self, line: str) -> None:
         if self.log_file:
             try:
-                with self.log_file.open("a", encoding="utf-8") as f:
+                with open_own(self.log_file, "a") as f:
                     f.write(f"{datetime.now():%F %T} {line}\n")
             except OSError:
                 pass
@@ -304,7 +315,7 @@ class Watcher:
 
     def run(self, duration_s: float = 55, poll_s: float = 3) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
-        lock = (self.folder / ".watcher.lock").open("w")
+        lock = open_own(self.folder / ".watcher.lock", "a")  # "a": never truncates through a link
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

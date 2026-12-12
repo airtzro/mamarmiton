@@ -408,15 +408,26 @@ const flushDone = async () => { if (flushing) await flushing.catch(() => {}); };
 /** Send the offline edits, oldest first. Returns {left, changed, error}. */
 export function flush() {
   if (!state.me) return Promise.resolve({ left: 0, changed: new Set(), error: null });
-  if (!flushing) flushing = doFlush().finally(() => { flushing = null; });
+  if (!flushing) flushing = oneTabAtATime(doFlush).finally(() => { flushing = null; });
   return flushing;
+}
+
+/** Two open tabs would send the same queued edits twice (the second gets a conflict and makes a needless
+ * "(ma version)" copy): the browser's lock lets one tab send while the other waits, then finds the queue empty. */
+function oneTabAtATime(task) {
+  const locks = typeof navigator !== "undefined" && navigator.locks;
+  return locks ? locks.request("mamarmiton-outbox", task) : task();
 }
 
 async function doFlush() {
   const changed = new Set();
   let error = null;
-  const ops = await store.outboxList(userName());
+  const owner = state.me?.username;  // the lock may have kept us waiting: still signed in?
+  if (!owner) return { left: 0, changed, error: null };
+  const ops = await store.outboxList(owner);
   for (let i = 0; i < ops.length; i++) {
+    // signed out (or in as someone else) meanwhile: the rest of these edits must not go out with another token
+    if (state.me?.username !== owner) return { left: 0, changed, error: null };
     const op = ops[i];
     try {
       await runOp(op, ops.slice(i + 1), changed);

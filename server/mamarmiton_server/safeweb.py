@@ -43,7 +43,10 @@ _BLOCKED_V6 = [ipaddress.ip_network(n) for n in (
     "2002::/16",                       # 6to4
     "2001::/32",                       # Teredo
     "::/96",                           # IPv4-compatible (deprecated, embeds any IPv4 address)
+    "fec0::/10",                       # site-local (deprecated, still routed inside some home networks)
+    "5f00::/16",                       # SRv6 segment identifiers
 )]
+_BLOCKED_V4 = [ipaddress.ip_network("192.88.99.0/24")]  # 6to4 relay anycast (deprecated)
 
 
 def is_public(address: str | ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -56,6 +59,8 @@ def is_public(address: str | ipaddress.IPv4Address | ipaddress.IPv6Address) -> b
             return is_public(ip.ipv4_mapped)
         if any(ip in net for net in _BLOCKED_V6):
             return False
+    elif any(ip in net for net in _BLOCKED_V4):
+        return False
     return ip.is_global and not ip.is_multicast
 
 

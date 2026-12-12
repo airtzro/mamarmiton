@@ -69,7 +69,7 @@ async function photo(request) {
   const hit = await cache.match(request.url, { ignoreVary: true });
   if (hit) return hit;
   const response = await fetch(request);
-  if (response.ok) await cache.put(request.url, response.clone());
+  if (response.ok && !response.redirected && response.type === "basic") await cache.put(request.url, response.clone());
   return response;
 }
 
@@ -78,7 +78,8 @@ async function shell(event, request, url) {
   const key = url.pathname === "/" ? "/" : url.pathname;
   const cached = await cache.match(key);
   const network = fetch(request).then((response) => {
-    if (response.ok) {
+    // only our own page's real answer: never a redirect (to a login portal, say) stored as the app
+    if (response.ok && !response.redirected && response.type === "basic") {
       const copy = response.clone();
       event.waitUntil(cache.put(key, copy));
       return response;

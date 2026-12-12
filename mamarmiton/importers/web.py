@@ -155,7 +155,7 @@ def _json_blocks(page: str) -> list[Any]:
         raw = raw.strip().removeprefix("<!--").removesuffix("-->").strip()
         try:
             found.append(json.loads(raw, strict=False))
-        except ValueError:
+        except (ValueError, RecursionError):  # RecursionError: [[[[... nested past the stack
             continue
     return found
 
@@ -190,7 +190,7 @@ def _find_recipe(node: Any, depth: int = 0) -> dict | None:
 # --------------------------------------------------------------------------
 # Field conversion
 # --------------------------------------------------------------------------
-_TAGS = re.compile(r"<[^>]+>")
+_TAGS = re.compile(r"<[^<>]*>")  # not [^>]+: a page full of "<" would make that one take hours
 
 
 def _text(value: Any) -> str:
@@ -208,19 +208,25 @@ _DURATION = re.compile(
     r"(?:T(?:(\d+(?:[.,]\d+)?)H)?(?:(\d+(?:[.,]\d+)?)M)?(?:(\d+(?:[.,]\d+)?)S)?)?$", re.I)
 
 
+_MAX_MINUTES = 1_000_000  # a page saying more is broken or hostile (the server refuses it anyway)
+
+
 def parse_duration(value: Any) -> int:
     """ISO-8601 duration (``PT1H30M``, ``P0DT45M``) -> whole minutes; 0 when unreadable."""
     if isinstance(value, (list, tuple)):
         value = value[0] if value else ""
     if isinstance(value, bool) or value is None:
         return 0
-    if isinstance(value, (int, float)):
-        return max(0, int(value))
-    match = _DURATION.match(str(value).strip().replace(" ", ""))
-    if not match:
+    try:
+        if isinstance(value, (int, float)):
+            return min(max(0, int(value)), _MAX_MINUTES)
+        match = _DURATION.match(str(value).strip().replace(" ", ""))
+        if not match:
+            return 0
+        weeks, days, hours, minutes, seconds = (float((g or "0").replace(",", ".")) for g in match.groups())
+        return min(int(round(weeks * 10080 + days * 1440 + hours * 60 + minutes + seconds / 60)), _MAX_MINUTES)
+    except (ValueError, OverflowError):  # inf, nan, "PT999…9H"
         return 0
-    weeks, days, hours, minutes, seconds = (float((g or "0").replace(",", ".")) for g in match.groups())
-    return int(round(weeks * 10080 + days * 1440 + hours * 60 + minutes + seconds / 60))
 
 
 def _steps(value: Any) -> list[str]:
@@ -241,6 +247,13 @@ def _steps(value: Any) -> list[str]:
 
 
 def _servings(value: Any) -> int:
+    try:
+        return _servings_of(value)
+    except (ValueError, OverflowError):  # 1e999, or thousands of digits: not a number of people
+        return 4
+
+
+def _servings_of(value: Any) -> int:
     if isinstance(value, list):
         # ["4", "4 personnes"]: the first entry with a number wins
         for item in value:
