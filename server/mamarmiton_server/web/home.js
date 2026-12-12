@@ -1,4 +1,4 @@
-import { h, icon, clear } from "./dom.js";
+import { append, h, icon, clear } from "./dom.js";
 import { allRecipes, displayName, state } from "./state.js";
 import { COOKING_TYPES, DISH_TYPES, MOST_COOKED, QUICK_MINUTES, SORTS, fold, formatMinutes, search, sortRecipes, tagCounts, totalTime } from "./search.js";
 import { lastCookedText, showCooks } from "./cooks.js";
@@ -226,7 +226,7 @@ export function renderHome(main, { onNew, onImport, canImport }) {
 
     clear(content);
     if (!all.length) { content.append(emptyBook()); return; }
-    if (!filtered) content.append(...highlights(all));
+    if (!filtered) append(content, highlights(all));
     if (!shown.length) { content.append(noResult()); return; }
     const heading = filtered ? `${plural(shown.length, "recette")} sur ${all.length}` : "Toutes les recettes";
     content.append(h("section", { class: "home-section" },

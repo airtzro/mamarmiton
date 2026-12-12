@@ -40,11 +40,15 @@ const DISHES = {
 const OTHER = ["#7F9A68", () => [
   el("path", { d: "M112 70v34a8 8 0 0 0 16 0V70M120 70v80M200 70c-12 8-14 30-2 40v40", fill: "none", stroke: "#8C7B6B", "stroke-width": 6, "stroke-linecap": "round" })]];
 
-/** The illustration for `category` (a dish type), as a decorative SVG that fills its box. */
-export function dishArt(category) {
+/**
+ * The illustration for `category` (a dish type), as a decorative SVG that fills its box: "cover" crops the
+ * drawing to fill it, "contain" shows the whole plate (a wide band), the background running on either side.
+ */
+export function dishArt(category, fit = "cover") {
   const [background, food] = DISHES[category] || OTHER;
-  return el("svg", { class: "dish-art", viewBox: "0 0 320 220", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true", focusable: "false" },
-    el("rect", { width: 320, height: 220, fill: background }),
+  return el("svg", { class: "dish-art", viewBox: "0 0 320 220", preserveAspectRatio: `xMidYMid ${fit === "contain" ? "meet" : "slice"}`,
+    "aria-hidden": "true", focusable: "false" },
+    el("rect", { x: -2000, y: -2000, width: 4320, height: 4220, fill: background }),  // past the viewBox, for "contain"
     circle(163, 115, 96, "rgba(0,0,0,.22)"), circle(160, 110, 96, "#F6F0E6"), circle(160, 110, 80, "#ECE3D5"),
     ...food());
 }

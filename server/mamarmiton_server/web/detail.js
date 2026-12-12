@@ -71,7 +71,7 @@ async function addPhotos(recipe, files, button) {
 
 /** The photos you swipe through, with a dot per photo; the category's drawing in a shorter banner when there is none. */
 function heroPhotos(recipe) {
-  if (!recipe.images.length) return h("div", { class: "recipe-hero recipe-banner", "aria-hidden": "true" }, dishArt(recipe.type_plat));
+  if (!recipe.images.length) return h("div", { class: "recipe-hero recipe-banner", "aria-hidden": "true" }, dishArt(recipe.type_plat, "contain"));
   const count = recipe.images.length;
   const slides = recipe.images.map((img, i) => h("button", { class: "recipe-slide", type: "button",
     "aria-label": `Agrandir la photo ${i + 1} sur ${count}`, onClick: () => openLightbox(recipe, i) },
