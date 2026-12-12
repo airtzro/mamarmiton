@@ -4,7 +4,7 @@ import { h, icon, clear } from "./dom.js";
 import { allRecipes, applyEntry, canEdit, getRecipe, newId, photos, saveRecipe, setFavorite, state, sync } from "./state.js";
 import { COMMON_UNITS, joinAmountUnit, servingsText, splitAmountUnit } from "./quantities.js";
 import { COOKING_TYPES, DISH_TYPES, MAX_TAGS, MAX_TAG_LEN, fold, normalizeTags, tagCounts } from "./search.js";
-import { busy, confirmDialog, openDialog, toast } from "./ui.js";
+import { busy, confirmSheet, openSheet, toast } from "./ui.js";
 
 const stripStepNumber = (line) =>
   line.replace(/^\s*(?:[ée]tape\s*)?\d{1,2}\s*[).:\-–]\s*|^\s*[-•*]\s*/i, "").trim();
@@ -48,7 +48,7 @@ function summaryOf(recipe) {
 function askConflict(mine, current) {
   return new Promise((resolve) => {
     let answer = "cancel";
-    openDialog({
+    openSheet({
       title: "Cette recette a changé", wide: true, onClose: () => resolve(answer),
       build: (close) => {
         const pick = (value) => () => { answer = value; close(); };
@@ -303,7 +303,7 @@ export function renderEditor(main, id, { done, cancel, draft = null }) {
   const dirty = () => !left && snapshot() !== initial;
   async function confirmLeave() {
     if (!dirty()) return true;
-    return confirmDialog({ title: draft ? "Abandonner la recette importée ?" : "Abandonner les changements ?",
+    return confirmSheet({ title: draft ? "Abandonner la recette importée ?" : "Abandonner les changements ?",
       message: draft ? "La recette lue ne sera pas enregistrée." : "Ce que vous avez écrit ne sera pas enregistré.",
       confirmText: "Abandonner", cancelText: "Continuer à modifier", danger: true });
   }

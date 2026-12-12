@@ -4,7 +4,7 @@ import { h, icon, clear } from "./dom.js";
 import { canEdit, creditLine, deleteRecipe, displayName, getRecipe, hideRecipe, makeVariant, photos, recordCook, state, sync, undoCook } from "./state.js";
 import { frac, scaleQuantity, servingsText } from "./quantities.js";
 import { formatMinutes } from "./search.js";
-import { actionMenu, busy, confirmDialog, openDialog, toast } from "./ui.js";
+import { actionMenu, busy, confirmSheet, openSheet, toast } from "./ui.js";
 import { cover, dishClass, toggleFavorite } from "./home.js";
 import { openShareDialog } from "./share.js";
 import { sharedPeople, sharedWithAll, sharedWithText } from "./sharedwith.js";
@@ -39,7 +39,7 @@ function openLightbox(recipe, start) {
     counter.textContent = `${recipe.nom} · photo ${index + 1} sur ${recipe.images.length}`;
     try { img.src = await photos.get(recipe.id, recipe.images[index].id); } catch { toast("Photo introuvable.", "error"); }
   };
-  const dlg = openDialog({
+  const dlg = openSheet({
     title: "Photos", label: `Photos de ${recipe.nom}`, wide: true,
     build: () => {
       const nav = recipe.images.length > 1;
@@ -131,7 +131,7 @@ export function renderDetail(main, id, { onEdit, onGone, onChange }) {
       if (files.length) addPhotos(recipe, files, more.querySelector("button"));
     });
     async function removeRecipe(button) {
-      const ok = await confirmDialog({ title: "Supprimer cette recette ?", danger: true, confirmText: "Supprimer",
+      const ok = await confirmSheet({ title: "Supprimer cette recette ?", danger: true, confirmText: "Supprimer",
         message: `« ${recipe.nom} » sera supprimée définitivement, avec ses photos.` });
       if (!ok) return;
       await busy(button, async () => {
@@ -156,7 +156,7 @@ export function renderDetail(main, id, { onEdit, onGone, onChange }) {
     }
     async function hideShared(button) {
       const who = displayName(recipe.owner);
-      const ok = await confirmDialog({ title: "Retirer cette recette ?", danger: true, confirmText: "Retirer",
+      const ok = await confirmSheet({ title: "Retirer cette recette ?", danger: true, confirmText: "Retirer",
         message: `« ${recipe.nom} » n'apparaîtra plus dans vos recettes. Elle reste dans le carnet de ${who}. `
           + "Vous pourrez la remettre depuis « Partager mon carnet »." });
       if (!ok) return;

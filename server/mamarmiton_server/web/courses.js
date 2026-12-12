@@ -10,7 +10,7 @@ import { api } from "./api.js";
 import { servingsText } from "./quantities.js";
 import { h, icon, clear } from "./dom.js";
 import { getRecipe, state } from "./state.js";
-import { confirmDialog, openDialog, toast } from "./ui.js";
+import { confirmSheet, openSheet, toast } from "./ui.js";
 import { hit, logAisleMove, unlogAisleMove } from "./usage.js";
 import {
   AISLES, addExtra, addRecipe, aisleOf, buildList, foldName, groupByAisle, isEmptyState, mergeShopping, newState,
@@ -172,7 +172,7 @@ export function renderCourses(main) {
     toast((await copyText(text)) ? "Liste copiée." : "Impossible de partager la liste.", "info");
   } }, icon("share", 20), h("span", { class: "btn-label", text: "Partager" }));
   const clearBtn = h("button", { class: "btn btn-danger", type: "button", onClick: async () => {
-    const ok = await confirmDialog({ title: "Vider la liste de courses ?", danger: true, confirmText: "Vider",
+    const ok = await confirmSheet({ title: "Vider la liste de courses ?", danger: true, confirmText: "Vider",
       message: "Les recettes, les articles ajoutés et les cases cochées seront effacés." });
     if (!ok) return;
     clearState(list); saveShopping(); draw();
@@ -220,7 +220,7 @@ export function renderCourses(main) {
   }
 
   function pickAisle(item) {
-    openDialog({
+    openSheet({
       title: `Rayon de « ${item.name} »`,
       build: (close) => h("div", { class: "stack" },
         h("div", { class: "aisle-picker" }, AISLES.map((aisle) => h("button", {

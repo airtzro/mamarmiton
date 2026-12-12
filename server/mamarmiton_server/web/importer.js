@@ -4,7 +4,10 @@
 import { api } from "./api.js";
 import { hit } from "./usage.js";
 import { h, icon, clear } from "./dom.js";
-import { openDialog } from "./ui.js";
+
+// TEMPORARY (phase 1): replaced by the "Ajouter une recette" sheet in phase 3
+export function openAddSheet({ onWrite }) { onWrite(); }
+import { openSheet } from "./ui.js";
 import { NO_OCR_MESSAGE, acceptAttribute, addFiles, draftFromImport, formatSize, kindOf, normalizeStatus, urlProblem, aiCredits, aiCreditsText } from "./importlogic.js";
 
 const GIVE_UP_MS = 200_000;  // the NAS can take two minutes: never cut it short before that
@@ -58,7 +61,7 @@ export function openImportDialog({ onDone }) {
   const revoke = (file) => { const url = urls.get(file); if (url) URL.revokeObjectURL(url); urls.delete(file); };
   const thumbUrl = (file) => { if (!urls.has(file)) urls.set(file, URL.createObjectURL(file)); return urls.get(file); };
 
-  const dialog = openDialog({
+  const dialog = openSheet({
     title: "Importer une recette",
     onClose: () => {
       closed = true;

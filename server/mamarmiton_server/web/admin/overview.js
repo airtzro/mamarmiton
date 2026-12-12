@@ -1,5 +1,5 @@
 import { h, icon } from "../dom.js";
-import { openDialog, toast } from "../ui.js";
+import { openSheet, toast } from "../ui.js";
 import { invitePanel } from "../invite-ui.js";
 import { adminApi, action, facts, failed, loading, pageHead, panel, pill } from "./kit.js";
 import { ago, bytes, duration, plural } from "./format.js";
@@ -15,7 +15,7 @@ function tile(label, value, sub, onClick) {
 export async function newInvite(note = "", tier = "base") {
   const invite = await adminApi.createInvite(note, tier);
   const plan = invite.tier === "plus" ? "formule Plus" : "formule Base";
-  openDialog({
+  openSheet({
     title: "Nouvelle invitation",
     build: (close) => h("div", { class: "stack" },
       h("p", { text: invite.note ? `Invitation « ${invite.note} » (${plan}).` : `Invitation (${plan}).` }),

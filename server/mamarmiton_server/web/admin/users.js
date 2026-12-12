@@ -1,5 +1,5 @@
 import { h, icon } from "../dom.js";
-import { busy, confirmDialog, openDialog, toast } from "../ui.js";
+import { busy, confirmSheet, openSheet, toast } from "../ui.js";
 import { adminApi, action, failed, field, loading, pageHead, pill, showSecret, withPassword } from "./kit.js";
 import { ago, bytes, dateTime, passwordMessage, plural, shortDate } from "./format.js";
 import { newInvite } from "./overview.js";
@@ -53,7 +53,7 @@ export async function renderUsers(main, ctx) {
 
 function manage(user, reload) {
   let changed = false;
-  openDialog({
+  openSheet({
     title: user.display_name,
     wide: true,
     onClose: () => { if (changed) reload(); },
@@ -175,7 +175,7 @@ function manage(user, reload) {
           task: (pw) => adminApi.resetLink(user.username, pw),
         });
         if (!r) return;
-        openDialog({
+        openSheet({
           title: "Lien pour un nouveau mot de passe",
           build: (close) => h("div", { class: "stack" },
             h("p", { text: `Pour « ${r.username} ». Envoyez-lui le lien, ou faites-lui scanner le code QR.` }),
@@ -201,7 +201,7 @@ function manage(user, reload) {
       }, { iconName: "key" });
 
       const signOutAll = action("Déconnecter tous ses appareils", async () => {
-        const ok = await confirmDialog({ title: "Déconnecter partout ?", confirmText: "Déconnecter", danger: true,
+        const ok = await confirmSheet({ title: "Déconnecter partout ?", confirmText: "Déconnecter", danger: true,
           message: `Chaque appareil de « ${user.username} » devra se reconnecter avec le mot de passe. Ses recettes ne sont pas touchées.` });
         if (!ok) return;
         const r = await adminApi.signOutEverywhere(user.username);

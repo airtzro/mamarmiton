@@ -1,7 +1,7 @@
 import { api, token } from "./api.js";
 import { h, icon, clear } from "./dom.js";
 import { pendingCount, state, sync } from "./state.js";
-import { busy, confirmDialog, openDialog, showPasswordToggle, toast } from "./ui.js";
+import { busy, confirmSheet, openSheet, showPasswordToggle, toast } from "./ui.js";
 import { EXPLANATION, hit, setUsageEnabled, usageEnabled } from "./usage.js";
 import { BACKUP_ACCEPT, OFFLINE_MESSAGE, backupFileName, importSummary } from "./backuplogic.js";
 import { buildReport } from "./diagnostics.js";
@@ -73,8 +73,15 @@ function buildReportForm(body, { back, backText, sent }) {
 }
 
 /** "Signaler un problème" on its own, from the floating button in the bottom-right corner. */
+// TEMPORARY (phase 1): replaced by the Compte screen in phase 4
+export function renderAccount(main, opts) {
+  main.replaceChildren(h("div", { class: "container" }, h("h1", { text: "Compte" }),
+    h("button", { class: "btn btn-secondary", type: "button", text: "Mon compte", onClick: () => openAccountDialog(opts) })));
+  return { update() {} };
+}
+
 export function openReportDialog() {
-  openDialog({
+  openSheet({
     title: "Signaler un problème",
     build: (close) => {
       const body = h("div");
@@ -161,7 +168,7 @@ function backupSection(close) {
 
 /** "Mon compte": change password, invitation (admin), sign out, delete the account. */
 export function openAccountDialog({ onSignOut, onDeleted }) {
-  openDialog({
+  openSheet({
     title: "Mon compte",
     build: (close) => {
       const body = h("div", { class: "stack" });
@@ -170,7 +177,7 @@ export function openAccountDialog({ onSignOut, onDeleted }) {
         const signOut = h("button", { class: "btn btn-secondary btn-big", type: "button" }, icon("logout", 20), "Se déconnecter");
         signOut.addEventListener("click", async () => {
           if (pendingCount > 0) {
-            const ok = await confirmDialog({ title: "Modifications non envoyées", danger: true, confirmText: "Me déconnecter quand même",
+            const ok = await confirmSheet({ title: "Modifications non envoyées", danger: true, confirmText: "Me déconnecter quand même",
               cancelText: "Rester connecté", message: `${pendingCount} modification${pendingCount > 1 ? "s" : ""} faite${pendingCount > 1 ? "s" : ""} hors ligne ne ${pendingCount > 1 ? "sont" : "est"} pas encore envoyée${pendingCount > 1 ? "s" : ""} et sera perdue.` });
             if (!ok) return;
           }

@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { h, clear } from "./dom.js";
 import { hit } from "./usage.js";
 import { displayName, state, sync } from "./state.js";
-import { busy, confirmDialog, openDialog, toast } from "./ui.js";
+import { busy, confirmSheet, openSheet, toast } from "./ui.js";
 
 // what a share lets the other person do: read only, read and make their own variant, or edit
 const MODES = [["read", "Lecture seule"], ["copy", "Lecture + variantes"], ["edit", "Modification"]];
@@ -22,7 +22,7 @@ const rights = (level) => [level === "edit", level !== "read"];  // [can_edit, c
  */
 export function openShareDialog({ recipe, onClose }) {
   const isBook = !recipe;
-  openDialog({
+  openSheet({
     title: isBook ? "Partager mon carnet" : `Partager « ${recipe.nom} »`, wide: true, onClose,
     build: () => {
       const body = h("div", { class: "stack" });
@@ -102,7 +102,7 @@ export function openShareDialog({ recipe, onClose }) {
               ? h("ul", { class: "plain-list" }, received.map((s) => {
                 const leave = h("button", { class: "btn btn-danger btn-small", type: "button", text: "Ne plus voir ce carnet" });
                 leave.addEventListener("click", async () => {
-                  const ok = await confirmDialog({ title: "Quitter ce carnet ?", confirmText: "Ne plus le voir", danger: true,
+                  const ok = await confirmSheet({ title: "Quitter ce carnet ?", confirmText: "Ne plus le voir", danger: true,
                     message: `Les recettes de ${s.display_name || s.username} disparaîtront de votre liste. Elles pourront vous les partager de nouveau.` });
                   if (ok) act(leave, async () => { await api.leaveBook(s.username); await sync(); window.dispatchEvent(new Event("mamarmiton:data")); });
                 });

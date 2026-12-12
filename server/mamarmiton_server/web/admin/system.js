@@ -1,5 +1,5 @@
 import { h } from "../dom.js";
-import { openDialog, toast } from "../ui.js";
+import { openSheet, toast } from "../ui.js";
 import { adminApi, action, facts, failed, loading, pageHead, panel, pill } from "./kit.js";
 import { ago, bytes, dateTime, duration } from "./format.js";
 import { updatePanel } from "./update-panel.js";
@@ -62,7 +62,7 @@ export async function renderSystem(main, ctx) {
         h("p", { class: "hint", text: "Restaure la dernière sauvegarde dans un dossier temporaire et la vérifie avec le vrai code. À faire chaque trimestre." }),
         h("div", {}, action("Tester la restauration", async () => {
           const r = await adminApi.drill();
-          openDialog({ title: r.ok ? "Restauration réussie" : "Restauration en échec", build: (close) => h("div", { class: "stack" },
+          openSheet({ title: r.ok ? "Restauration réussie" : "Restauration en échec", build: (close) => h("div", { class: "stack" },
             r.problems.length ? h("ul", { class: "form-error" }, r.problems.map((p) => h("li", { text: p }))) : null,
             r.warnings.length ? h("ul", {}, r.warnings.map((p) => h("li", { text: p }))) : null,
             h("ul", { class: "hint" }, r.info.map((p) => h("li", { text: p }))),

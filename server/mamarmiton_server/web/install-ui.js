@@ -1,6 +1,6 @@
 // The "Installer l'application" card on the recipe list, and the dialog with the steps for each device.
 import { h, icon, clear } from "./dom.js";
-import { openDialog, toast } from "./ui.js";
+import { openSheet, toast } from "./ui.js";
 import { hit } from "./usage.js";
 import { PLATFORMS, canPromptInstall, detectPlatform, dismissInstall, installSteps, isInstalled, promptInstall, shouldOfferInstall } from "./install.js";
 
@@ -16,7 +16,7 @@ if (typeof window !== "undefined") window.addEventListener("mamarmiton:installed
 /** The steps for this device first; the other two a tap away (to help someone over the phone). */
 export function openInstallDialog() {
   const mine = here();
-  openDialog({
+  openSheet({
     title: "Installer l'application",
     build: (close) => {
       let shown = mine.os;

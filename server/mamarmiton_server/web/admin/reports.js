@@ -1,5 +1,5 @@
 import { h } from "../dom.js";
-import { confirmDialog, openDialog, toast } from "../ui.js";
+import { confirmSheet, openSheet, toast } from "../ui.js";
 import { adminApi, action, copyButton, failed, loading, pageHead, pill } from "./kit.js";
 import { ago, dateTime, plural } from "./format.js";
 
@@ -16,7 +16,7 @@ function categoryPill(r) {
 
 /** Let the admin move a message to another label. */
 function relabel(r, done) {
-  openDialog({
+  openSheet({
     title: "Changer l'étiquette",
     build: (close) => {
       const select = h("select", { "aria-label": "Étiquette" },
@@ -82,7 +82,7 @@ export async function renderReports(main, ctx) {
       copyButton(() => `${r.display_name} (@${r.username}), ${dateTime(r.created_at)}, ${r.client} ${r.app_version} ${r.os}\n\n${r.message}\n\n${r.log_tail || ""}`,
         "Copier tout"),
       action("Supprimer", async () => {
-        if (!(await confirmDialog({ title: "Supprimer ce message ?", message: "Il disparaît du serveur.", confirmText: "Supprimer", danger: true }))) return;
+        if (!(await confirmSheet({ title: "Supprimer ce message ?", message: "Il disparaît du serveur.", confirmText: "Supprimer", danger: true }))) return;
         await adminApi.deleteReport(r.id);
         toast("Message supprimé.", "ok");
         reload();

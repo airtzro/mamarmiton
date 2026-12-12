@@ -1,7 +1,7 @@
 // Admin dashboard: sign-in (admin accounts only), navigation, and one view per hash route.
 import { api, reloadWhenTokenChanges, setHandlers, token } from "../api.js";
 import { h, icon, clear } from "../dom.js";
-import { busy, initTheme, isDark, toggleTheme } from "../ui.js";
+import { busy, initTheme, isDark, setTheme } from "../ui.js";
 import { adminApi, field } from "./kit.js";
 import { renderOverview } from "./overview.js";
 import { renderUsers } from "./users.js";
@@ -89,7 +89,7 @@ function start(user) {
   me = user;
   const themeBtn = h("button", { class: "btn btn-icon btn-topbar", type: "button", "aria-label": "Changer entre thème clair et sombre" });
   const paintTheme = () => { clear(themeBtn).append(icon(isDark() ? "sun" : "moon", 22)); };
-  themeBtn.addEventListener("click", () => { toggleTheme(); paintTheme(); });
+  themeBtn.addEventListener("click", () => { setTheme(isDark() ? "light" : "dark"); paintTheme(); });
   paintTheme();
   const signOut = h("button", { class: "btn btn-topbar", type: "button", "aria-label": "Se déconnecter" },
     icon("logout", 22), h("span", { class: "btn-label", text: "Déconnexion" }));

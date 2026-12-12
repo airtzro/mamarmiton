@@ -1,7 +1,7 @@
 // Shared pieces of the admin dashboard: API calls, small widgets, password prompts.
 import { request } from "../api.js";
 import { h, icon } from "../dom.js";
-import { openDialog, toast, busy } from "../ui.js";
+import { openSheet, toast, busy } from "../ui.js";
 
 const json = async (promise) => (await promise).json();
 const u = (name) => encodeURIComponent(name);
@@ -113,7 +113,7 @@ export function field(label, input, hint) {
 export function withPassword({ title, message, confirmText, danger = false, typeToConfirm = null, task }) {
   return new Promise((resolve) => {
     let result = null;
-    openDialog({
+    openSheet({
       title,
       onClose: () => resolve(result),
       build: (close) => {
@@ -156,7 +156,7 @@ export function withPassword({ title, message, confirmText, danger = false, type
 
 /** Show a secret once (invite code, temporary password) with a ready-to-send message. */
 export function showSecret({ title, intro, secret, message, after }) {
-  openDialog({
+  openSheet({
     title,
     onClose: after,
     build: (close) => h("div", { class: "stack" },

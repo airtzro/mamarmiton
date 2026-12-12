@@ -1,7 +1,7 @@
 // The links to the legal pages, and the dialog that asks someone to accept the conditions.
 import { api } from "./api.js";
 import { h } from "./dom.js";
-import { busy, openDialog } from "./ui.js";
+import { busy, openSheet } from "./ui.js";
 import { LEGAL_LINKS, needsTermsPrompt, termsPromptText } from "./terms.js";
 
 const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener", text });
@@ -37,7 +37,7 @@ export function askForTermsIfNeeded(me, { onSignOut, onAccepted }) {
   asking = true;
   const { title, text } = termsPromptText(me);
   let accepted = false;
-  const dlg = openDialog({
+  const dlg = openSheet({
     title,
     onClose: () => {
       asking = false;

@@ -23,3 +23,20 @@ test("the line on the recipe page", () => {
   assert.match(cookLine(2, "2026-11-12T18:00:00+00:00"), /^Faite 2 fois · la dernière le \d\d\/\d\d\/2026$/);
   assert.match(cookLine(1, "2026-11-12T18:00:00+00:00"), /^Faite une fois, le \d\d\/\d\d\/2026$/);
 });
+
+test("lastCookedText: how long ago, in plain words", async () => {
+  const { lastCookedText } = await import("../../mamarmiton_server/web/cooks.js");
+  const now = new Date("2026-12-12T18:00:00Z");
+  const ago = (days) => new Date(now - days * 86400000).toISOString();
+  assert.equal(lastCookedText("", now), "");
+  assert.equal(lastCookedText("not a date", now), "");
+  assert.equal(lastCookedText(ago(0.2), now), "Dernière fois : aujourd'hui");
+  assert.equal(lastCookedText(ago(1.5), now), "Dernière fois : hier");
+  assert.equal(lastCookedText(ago(4), now), "Dernière fois : il y a 4 jours");
+  assert.equal(lastCookedText(ago(8), now), "Dernière fois : il y a une semaine");
+  assert.equal(lastCookedText(ago(22), now), "Dernière fois : il y a 3 semaines");
+  assert.equal(lastCookedText(ago(45), now), "Dernière fois : il y a un mois");
+  assert.equal(lastCookedText(ago(200), now), "Dernière fois : il y a 6 mois");
+  assert.equal(lastCookedText(ago(400), now), "Dernière fois : il y a plus d'un an");
+  assert.equal(lastCookedText(ago(800), now), "Dernière fois : il y a plus de 2 ans");
+});

@@ -24,6 +24,23 @@ export function finishMessage(count, shown = true) {
   return count === 1 ? "Bon appétit ! Première fois pour cette recette." : `Bon appétit ! C'était la ${ordinal(count)} fois.`;
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+/** "Dernière fois : il y a 3 semaines" from the last cook date (ISO). "" when never cooked or unreadable. */
+export function lastCookedText(last, now = new Date()) {
+  const d = last ? new Date(last) : null;
+  if (!d || isNaN(d)) return "";
+  const days = Math.floor((now - d) / DAY);
+  let ago;
+  if (days < 1) ago = "aujourd'hui";
+  else if (days < 2) ago = "hier";
+  else if (days < 7) ago = `il y a ${days} jours`;
+  else if (days < 30) ago = Math.floor(days / 7) === 1 ? "il y a une semaine" : `il y a ${Math.floor(days / 7)} semaines`;
+  else if (days < 365) ago = Math.floor(days / 30) === 1 ? "il y a un mois" : `il y a ${Math.floor(days / 30)} mois`;
+  else ago = Math.floor(days / 365) === 1 ? "il y a plus d'un an" : `il y a plus de ${Math.floor(days / 365)} ans`;
+  return `Dernière fois : ${ago}`;
+}
+
 /** Under the recipe title: "Faite 3 fois · la dernière le 12/11/2026". "" when never cooked. */
 export function cookLine(count, last) {
   if (!count) return "";
