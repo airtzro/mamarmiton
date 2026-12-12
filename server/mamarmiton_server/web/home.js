@@ -29,7 +29,7 @@ const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
  * (and keeps keyboard focus) instead of being replaced. `set(items)` takes {key, text, pressed, count?, onClick}.
  */
 function chipRow(label, className = "") {
-  const el = h("div", { class: `chip-row scroll ${className}`.trim(), role: "group", "aria-label": label });
+  const el = h("div", { class: `chip-row ${className}`.trim(), role: "group", "aria-label": label });
   const known = new Map();
 
   function paint(button, { pressed, count, onClick }) {
@@ -135,17 +135,16 @@ export function renderHome(main, { onNew, onImport, canImport }) {
   const searchBox = h("div", { class: "search" }, icon("search", 22),
     h("label", { class: "sr-only", for: "q", text: "Rechercher" }), searchInput, clearText);
 
-  const categories = chipRow("Catégories", "grow");
+  const categories = chipRow("Catégories");  // wraps: every category stays in sight, even on a phone
   const sortMenu = actionMenu({
     label: "Trier", ariaLabel: "Trier les recettes", title: "Trier par",
     button: h("button", { class: "btn btn-ghost home-sort", type: "button" }, icon("sort", 20), "Trier"),
     items: () => SORTS.map((s) => ({ text: s, checked: s === f.sort,
       onClick: () => { f.sort = s; if (s === MOST_COOKED) hit("sort_most_cooked"); draw(); } })),
   });
-  const quick = chipRow("Filtres rapides");
+  const quick = chipRow("Filtres rapides", "scroll");  // the family's tags can be many: one line that scrolls
   const content = h("div", { class: "home-content" });
-  const controls = h("div", { class: "stack" }, searchBox,
-    h("div", { class: "home-filters" }, categories.el, sortMenu), quick.el);
+  const controls = h("div", { class: "stack" }, searchBox, categories.el, quick.el);
 
   clear(main).append(h("div", { class: "container stack-lg" }, title, installCard(), controls, content));
 
@@ -230,8 +229,10 @@ export function renderHome(main, { onNew, onImport, canImport }) {
     if (!shown.length) { content.append(noResult()); return; }
     const heading = filtered ? `${plural(shown.length, "recette")} sur ${all.length}` : "Toutes les recettes";
     content.append(h("section", { class: "home-section" },
-      h("h2", { class: "home-heading", "aria-live": "polite" }, heading,
-        filtered ? null : h("span", { class: "home-count", text: String(shown.length), "aria-label": plural(shown.length, "recette") })),
+      h("div", { class: "home-list-head" },  // "Trier" sorts this list, so it sits on its heading line
+        h("h2", { class: "home-heading", "aria-live": "polite" }, heading,
+          filtered ? null : h("span", { class: "home-count", text: String(shown.length), "aria-label": plural(shown.length, "recette") })),
+        sortMenu),
       h("div", { class: "card-grid" }, shown.map((r) => recipeCard(r, draw)))));
   }
 

@@ -503,11 +503,10 @@ body.kitchen-open .tabbar, body.kitchen-open .topbar { display: none; }
 .container > h1 { text-wrap: balance; }
 h1 .greet { display: block; margin-bottom: var(--s1); font: 700 1rem/1.375rem var(--font-body); color: var(--ink-soft); }
 
-/* categories + the sort button on one line; the chips scroll, the button stays */
-.home-filters { display: flex; align-items: center; gap: var(--s2); }
-.home-filters > .chip-row { min-width: 0; flex: 1 1 auto; }
-.home-sort { flex: none; padding-inline: var(--s3); }
-.home-filters .menu-box { flex: none; }
+/* the list's heading on the left, "Trier" on the right */
+.home-list-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.home-list-head > .menu-box { flex: none; }
+.home-sort { padding-inline: var(--s3); }
 
 .home-content { display: flex; flex-direction: column; gap: var(--s6); }
 .home-section { display: flex; flex-direction: column; gap: var(--s3); }
